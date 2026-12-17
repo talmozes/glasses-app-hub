@@ -93,4 +93,4 @@
 .facts dd { margin: 0; font-variant-numeric: tabular-nums; }
 .list .big-btn { flex: none; }
 .big-btn.primary { border-color: var(--accent); }
-#compass-btn { flex: none; }
+#loc-view .pill.wide { flex: 1; min-height: 88px; }
