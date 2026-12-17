@@ -136,6 +136,13 @@ async function handleApps(request, env) {
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
+    // One canonical address: www.metappss.com -> metappss.com (keeps each
+    // app's saved settings in one place).
+    if (url.hostname.startsWith("www.")) {
+      url.hostname = url.hostname.slice(4);
+      return Response.redirect(url.toString(), 301);
+    }
+    if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
     if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
     if (url.pathname === "/api/apps") return handleApps(request, env);
     if (url.pathname.startsWith("/api/yt/")) {

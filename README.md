@@ -29,7 +29,9 @@ the hub at `/`, each app at `/<name>/`.
    Build command: empty. Deploy command: `npx wrangler deploy`. Click Deploy.
 2. Worker > Settings > Variables and Secrets: add `YT_API_KEY` as a Secret.
 3. Worker > Settings > Domains & Routes: add custom domain `metappss.com`.
-4. In the Meta AI app: Display glasses > App connections > Web apps > add `https://metappss.com/`.
+4. Same page: add `www.metappss.com` too; the Worker redirects it to `metappss.com`.
+5. In the Meta AI app: Display glasses > App connections > Web apps > add each app by its own address,
+   e.g. `https://metappss.com/youtube/`. Add `https://metappss.com/` too if you want the hub.
 
 ## Controls on the glasses
 
@@ -37,4 +39,4 @@ the hub at `/`, each app at `/<name>/`.
 | --- | --- | --- |
 | Swipe | Arrow keys | Move focus |
 | Pinch | Enter | Open / press |
-| Back | Escape | Player → list → hub |
+| Back | Escape | Player → list → hub (if opened from the hub), otherwise closes the app |

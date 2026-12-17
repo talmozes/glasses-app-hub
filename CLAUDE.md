@@ -13,7 +13,10 @@ Web apps for Meta Ray-Ban Display, hosted as a Cloudflare Worker with static ass
 - Never navigate to another domain; fetch outside data through `/api/*` routes in `src/worker.js`.
 
 ## Adding an app
-1. `public/<name>/index.html` built from the kit.
+1. `public/<name>/index.html` built from the kit, plus `public/<name>/manifest.json`
+   (`start_url` and `scope` = `/<name>/`). Every app must work opened directly at
+   `metappss.com/<name>/`, not only from the hub: show a hub button only when
+   `Glasses.cameFromThisSite()`.
 2. An entry in `public/apps.json` (`name`, `path`, `icon`, `kind`).
 3. Any outside data goes through an `/api/<name>/` route in `src/worker.js`; secrets as Worker secrets.
 

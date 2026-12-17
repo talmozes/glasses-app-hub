@@ -90,7 +90,10 @@
 
   $("tab-trending").addEventListener("click", () => setMode("trending"));
   $("tab-search").addEventListener("click", () => setMode("search"));
-  $("tab-home").addEventListener("click", () => { location.href = "/"; });
+  // Opened from the hub: offer a way back to it. Opened directly: this is a
+  // standalone app, so no hub button.
+  if (Glasses.cameFromThisSite()) $("tab-home").hidden = false;
+  $("tab-home").addEventListener("click", () => history.back());
   q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); runSearch(q.value); } });
   q.addEventListener("search", () => runSearch(q.value));
 

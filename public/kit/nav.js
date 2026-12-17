@@ -59,11 +59,23 @@
     focus(preferred && !preferred.closest("[hidden]") ? preferred : visibleControls()[0]);
   }
 
-  function goBack() {
-    if (backHandler && backHandler() === true) return;
-    if (location.pathname !== "/" && location.pathname !== "/index.html") {
-      location.href = "/";
+  // True when this page was opened from another page of this site (for
+  // example the hub), so Back can return there. When an app was opened
+  // directly (its own web app entry on the glasses), Back is left to the
+  // glasses, which close the app.
+  function cameFromThisSite() {
+    try {
+      return document.referrer && new URL(document.referrer).origin === location.origin && history.length > 1;
+    } catch {
+      return false;
     }
+  }
+
+  // Returns true if Back was handled inside the page.
+  function goBack() {
+    if (backHandler && backHandler() === true) return true;
+    if (cameFromThisSite()) { history.back(); return true; }
+    return false;
   }
 
   document.addEventListener("keydown", (e) => {
@@ -71,14 +83,14 @@
     const typing = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
 
     if (e.key === "Escape" || (e.key === "Backspace" && !typing)) {
-      e.preventDefault();
       if (typing) {
+        e.preventDefault();
         // Leave the text field: move focus to the nearest control above it.
         active.blur();
         focus(nextInDirection(active, "up") || visibleControls().find((el) => el !== active));
         return;
       }
-      goBack();
+      if (goBack()) e.preventDefault();
       return;
     }
 
@@ -109,6 +121,7 @@
     onEdge(fn) { edgeHandler = fn; },
     focusFirst,
     focus,
+    cameFromThisSite,
   };
 
   document.addEventListener("DOMContentLoaded", () => setTimeout(focusFirst, 0));

@@ -7,6 +7,7 @@
   <!-- YouTube embeds need a Referer (error 153 without one). -->
   <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>YouTube</title>
+  <link rel="manifest" href="/youtube/manifest.json">
   <link rel="icon" type="image/png" sizes="96x96" href="/icons/youtube-96.png">
   <link rel="stylesheet" href="/kit/glasses.css">
   <link rel="stylesheet" href="./youtube.css">
@@ -18,7 +19,7 @@
     <div class="row">
       <button class="focusable pill active" id="tab-trending" data-autofocus>Trending</button>
       <button class="focusable pill" id="tab-search">Search</button>
-      <button class="focusable pill" id="tab-home" aria-label="Back to my apps">Apps</button>
+      <button class="focusable pill" id="tab-home" aria-label="Back to my apps" hidden>Apps</button>
     </div>
     <div id="search-box" hidden>
       <input class="input focusable" id="q" type="search" placeholder="Pinch, then speak or write" enterkeyhint="search" autocomplete="off">
