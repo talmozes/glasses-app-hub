@@ -43,7 +43,7 @@
       const b = document.createElement("button");
       b.className = "focusable card";
       b.innerHTML = `<div class="thumb"><span class="dur" hidden></span></div>
-        <div class="card-title"></div><div class="card-channel"></div>`;
+        <div class="card-title" dir="auto"></div><div class="card-channel" dir="auto"></div>`;
       b.querySelector(".thumb").style.backgroundImage = `url("${v.thumb}")`;
       if (v.duration) {
         const d = b.querySelector(".dur");
@@ -117,7 +117,10 @@
     } else {
       player = new YT.Player("player", {
         videoId: video.id,
-        playerVars: { autoplay: 1, controls: 0, playsinline: 1, rel: 0, modestbranding: 1 },
+        playerVars: {
+          autoplay: 1, controls: 0, playsinline: 1, rel: 0,
+          origin: location.origin, widget_referrer: location.href,
+        },
         events: {
           onReady: (e) => e.target.playVideo(),
           onStateChange: updatePlayIcon,

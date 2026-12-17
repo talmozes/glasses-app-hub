@@ -4,6 +4,8 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=600, height=600, initial-scale=1">
   <meta name="mrbd-web-app-capable" content="yes">
+  <!-- YouTube embeds need a Referer (error 153 without one). -->
+  <meta name="referrer" content="strict-origin-when-cross-origin">
   <title>YouTube</title>
   <link rel="icon" type="image/png" sizes="96x96" href="/icons/youtube-96.png">
   <link rel="stylesheet" href="/kit/glasses.css">
@@ -29,7 +31,7 @@
   <main class="screen player" id="player-view" hidden>
     <div class="frame"><div id="player"></div></div>
     <div class="now">
-      <div class="now-title" id="now-title"></div>
+      <div class="now-title" id="now-title" dir="auto"></div>
       <div class="row progress-row">
         <span id="t-now">0:00</span>
         <div class="bar"><div class="bar-fill" id="bar"></div></div>
