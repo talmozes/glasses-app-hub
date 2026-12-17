@@ -21,8 +21,9 @@
       <button class="focusable pill" id="tab-search">Search</button>
       <button class="focusable pill" id="tab-home" aria-label="Back to my apps" hidden>Apps</button>
     </div>
-    <div id="search-box" hidden>
-      <input class="input focusable" id="q" type="search" placeholder="Pinch, then speak or write" enterkeyhint="search" autocomplete="off">
+    <div class="row" id="search-box" hidden>
+      <input class="input focusable" id="q" type="text" placeholder="Pinch, then speak or write" enterkeyhint="search" autocomplete="off">
+      <button class="focusable pill go" id="go" aria-label="Search now">Go</button>
     </div>
     <div class="cards" id="cards"></div>
     <p class="message" id="status" hidden></p>

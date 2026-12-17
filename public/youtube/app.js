@@ -85,7 +85,7 @@
     $("tab-search").classList.toggle("active", mode === "search");
     searchBox.hidden = mode !== "search";
     if (mode === "trending") loadTrending();
-    else { cards.innerHTML = ""; showStatus("Pinch the box above, then speak or write."); Glasses.focus(q); }
+    else { cards.innerHTML = ""; showStatus("Select the box above, then speak or write."); Glasses.focus(q); }
   }
 
   $("tab-trending").addEventListener("click", () => setMode("trending"));
@@ -94,8 +94,25 @@
   // standalone app, so no hub button.
   if (Glasses.cameFromThisSite()) $("tab-home").hidden = false;
   $("tab-home").addEventListener("click", () => history.back());
-  q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); runSearch(q.value); } });
-  q.addEventListener("search", () => runSearch(q.value));
+  // The glasses' composer (handwriting, voice, keyboard) commits text through
+  // "input"/"change" events, not an Enter key, so search as soon as text
+  // arrives. Enter and the Go button also work.
+  let lastQuery = "";
+  let typingTimer = null;
+  function searchNow() {
+    clearTimeout(typingTimer);
+    const text = q.value.trim();
+    if (!text || text === lastQuery) return;
+    lastQuery = text;
+    runSearch(text);
+  }
+  q.addEventListener("change", searchNow);
+  q.addEventListener("input", () => {
+    clearTimeout(typingTimer);
+    typingTimer = setTimeout(searchNow, 1200);
+  });
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); searchNow(); } });
+  $("go").addEventListener("click", () => { lastQuery = ""; searchNow(); });
 
   // ---------- player ----------
   function loadIframeApi() {

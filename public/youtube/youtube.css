@@ -56,3 +56,6 @@
 .bar { flex: 1 1 0; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .bar-fill { height: 100%; width: 0; background: var(--accent); }
 .controls { justify-content: center; gap: 16px; }
+
+#search-box .input { flex: 1 1 0; min-width: 0; }
+.go { height: 64px; padding: 0 24px; font-weight: 700; }

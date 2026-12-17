@@ -97,7 +97,13 @@
     const dir = DIRS[e.key];
     if (dir) {
       // Inside a text field, left/right move the caret.
-      if (typing && (dir === "left" || dir === "right")) return;
+      // At the end (or start) of the text, move on to the next control.
+      if (typing && (dir === "left" || dir === "right")) {
+        const atEdge = dir === "right"
+          ? active.selectionEnd === active.value.length
+          : active.selectionStart === 0;
+        if (!atEdge) return;
+      }
       e.preventDefault();
       const current = active && active.classList.contains("focusable") ? active : null;
       if (!current) { focusFirst(); return; }
