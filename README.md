@@ -10,6 +10,7 @@ the hub at `/`, each app at `/<name>/`.
 | `public/index.html` | The hub: a 2×2 grid of app tiles, paged with left/right |
 | `public/kit/` | Glasses UI kit: 600×600 black canvas, focus ring, arrow-key navigation |
 | `public/youtube/` | YouTube app: trending, search, official embed player |
+| `public/mail/`, `public/mail-setup/` | Mail app: all Google accounts in one inbox; laptop page to connect accounts |
 | `public/apps.json` | The app list the hub shows (moves to Cloudflare KV in week 3) |
 | `src/worker.js` | Worker: serves `public/` and the `/api` routes (YouTube proxy that keeps the key on the server, app registry) |
 | `wrangler.jsonc` | Cloudflare Worker config |

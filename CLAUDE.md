@@ -55,3 +55,17 @@ Worker secret `MAPS_API_KEY`, restricted in Google Cloud to those three APIs; it
   with the same 10-digit code as WhatsApp (cookie `maps_device`, path `/api/maps`).
 - Location blocked on the glasses although the phone allows it: restart the Meta AI app on the phone.
   Ask for location only from a pinch, never on page load.
+
+## Mail
+`/mail/` shows all of Tal's Google mail accounts (KP-AI, Ferocity Capital, Equrent Workspace + personal
+Gmail) in one inbox through `/api/mail/*` (`src/mail.js`) and the Gmail API. Outlook is only the app he
+reads them in; Microsoft has no API to accounts added to Outlook, so go to Google directly.
+- One Google OAuth Web client (same Cloud project as YouTube/Maps), scope `gmail.modify`; consent
+  screen External + In production (Testing kills refresh tokens after 7 days); unverified personal app.
+  Worker: `GOOGLE_CLIENT_ID` var, `GOOGLE_CLIENT_SECRET` secret. Redirect URI
+  `https://metappss.com/api/mail-setup/callback`.
+- Accounts are connected on the laptop page `/mail-setup/` (Access: paths `mail-setup`, `api/mail-setup`).
+  Refresh tokens are AES-GCM encrypted (key derived from `WA_BRIDGE_TOKEN`) in KV `PLACES`, key
+  `mail:accounts`. Glasses pair with the same 10-digit code (cookie `mail_device`, path `/api/mail`).
+- Inbox headers come through Gmail's batch endpoint so all accounts fit in a few subrequests.
+- Trash is Gmail Trash, never a permanent delete. No sending yet (phase 2: reply via confirm screen, `gmail.send`).

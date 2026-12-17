@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Mail for glasses: accounts</title>
+  <style>
+    body { margin: 0; min-height: 100vh; background: #0b1014; color: #f2f6f8; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 640px; margin: 0 auto; padding: 40px 24px; }
+    h1 { font-size: 28px; margin: 0 0 6px; }
+    h2 { font-size: 19px; margin: 34px 0 10px; }
+    p { color: #b8c4cc; font-size: 16px; line-height: 1.5; margin: 0 0 8px; }
+    .acct { display: flex; align-items: center; gap: 12px; padding: 12px 14px; border: 1px solid #2b3a42; border-radius: 12px; margin-bottom: 10px; }
+    .swatch { width: 14px; height: 14px; border-radius: 7px; flex: none; }
+    .email { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; color: #b8c4cc; font-size: 15px; }
+    input { font: inherit; font-size: 16px; width: 110px; padding: 6px 8px; border-radius: 8px; border: 1px solid #2b3a42; background: #111b21; color: #f2f6f8; }
+    button, .btn { font: inherit; font-size: 15px; padding: 8px 14px; border-radius: 10px; border: 1px solid #2b3a42; background: #111b21; color: #f2f6f8; cursor: pointer; text-decoration: none; display: inline-block; }
+    .btn.main { background: #38d6ff; color: #04212b; border-color: #38d6ff; font-weight: 700; font-size: 17px; padding: 12px 20px; }
+    .note { padding: 12px 14px; border-radius: 10px; margin: 16px 0; font-size: 15px; }
+    .ok { background: #0f2e22; color: #b9f5d4; }
+    .bad { background: #3a1616; color: #ffc4bc; }
+    .code { font-size: 44px; font-weight: 700; letter-spacing: 0.06em; color: #38d6ff; font-variant-numeric: tabular-nums; margin: 8px 0 2px; }
+    .small { font-size: 14px; }
+    code { background: #111b21; padding: 1px 5px; border-radius: 5px; font-size: 14px; overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Mail on your glasses</h1>
+    <p>Connect each Google account once (Workspace or Gmail). The glasses then show them all in one inbox.</p>
+    <div class="note" id="flash" hidden></div>
+
+    <h2>Accounts</h2>
+    <div id="accounts"><p>Loading…</p></div>
+    <p style="margin-top:14px"><a class="btn main" href="/api/mail-setup/connect" id="connect">Connect a Google account</a></p>
+    <p class="small">Google will warn that it hasn't verified this app: it's your own private app, so choose Advanced, then Go to metappss. Tick the box that allows reading and changing your mail.
+      If a Workspace account refuses, that domain's admin allows the app once in Admin console &gt; Security &gt; API controls.</p>
+
+    <h2>Glasses pairing code</h2>
+    <p>On the glasses, open Mail, select the code box and say or write this code. Same code as WhatsApp and Maps.</p>
+    <div class="code" id="code">…</div>
+    <p class="small" id="left"></p>
+  </main>
+  <script>
+  {
+    const $ = (id) => document.getElementById(id);
+    const params = new URLSearchParams(location.search);
+    const flash = $("flash");
+    if (params.get("connected")) { flash.hidden = false; flash.className = "note ok"; flash.textContent = `Connected ${params.get("connected")}.`; }
+    if (params.get("error")) { flash.hidden = false; flash.className = "note bad"; flash.textContent = params.get("error"); }
+    if (params.toString()) history.replaceState(null, "", location.pathname);
+
+    async function call(path, body) {
+      const res = await fetch(`/api/mail-setup/${path}`, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || (res.status === 401 ? "Sign in again: reload this page." : `Error ${res.status}`));
+      return data;
+    }
+
+    async function loadAccounts() {
+      const box = $("accounts");
+      try {
+        const { accounts, redirectUri } = await call("accounts");
+        box.innerHTML = "";
+        if (!accounts.length) box.innerHTML = "<p>None yet.</p>";
+        for (const a of accounts) {
+          const row = document.createElement("div");
+          row.className = "acct";
+          row.innerHTML = `<span class="swatch"></span><input maxlength="16" aria-label="Label on the glasses"><span class="email"></span><button>Remove</button>`;
+          row.querySelector(".swatch").style.background = a.color;
+          const input = row.querySelector("input");
+          input.value = a.label;
+          input.addEventListener("change", async () => {
+            try { await call("rename", { id: a.id, label: input.value }); } catch (e) { alert(e.message); }
+          });
+          row.querySelector(".email").textContent = a.email;
+          row.querySelector("button").addEventListener("click", async () => {
+            if (!confirm(`Remove ${a.email} from the glasses? Its sign-in is revoked at Google; the mail itself is untouched.`)) return;
+            try { await call("remove", { id: a.id }); loadAccounts(); } catch (e) { alert(e.message); }
+          });
+          box.appendChild(row);
+        }
+        $("connect").title = `Google redirect URI: ${redirectUri}`;
+      } catch (e) {
+        box.innerHTML = "";
+        const p = document.createElement("p");
+        p.textContent = e.message;
+        box.appendChild(p);
+      }
+    }
+
+    let expires = 0;
+    async function loadCode() {
+      try {
+        const data = await call("code");
+        const c = data.code;
+        $("code").textContent = `${c.slice(0, 3)} ${c.slice(3, 6)} ${c.slice(6)}`;
+        expires = Date.now() + data.expiresIn * 1000;
+      } catch (e) {
+        $("code").textContent = "—";
+        $("left").textContent = e.message;
+        expires = Date.now() + 30_000;
+      }
+    }
+    setInterval(() => {
+      const s = Math.max(0, Math.round((expires - Date.now()) / 1000));
+      if (s === 0) loadCode();
+      else $("left").textContent = `Changes in ${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
+    }, 1000);
+    loadAccounts();
+    loadCode();
+  }
+  </script>
+</body>
+</html>
