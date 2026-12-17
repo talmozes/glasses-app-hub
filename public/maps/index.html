@@ -1,0 +1,120 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <title>Maps</title>
+  <link rel="manifest" href="/maps/manifest.json">
+  <link rel="icon" type="image/png" sizes="96x96" href="/icons/maps-96.png">
+  <link rel="stylesheet" href="/kit/glasses.css">
+  <link rel="stylesheet" href="./maps.css">
+  <script src="/kit/nav.js"></script>
+</head>
+<body>
+  <!-- 1. Home: where to? -->
+  <main class="screen" id="home-view">
+    <div class="row spread">
+      <h1 class="title">Where to?</h1>
+      <div class="row">
+        <button class="focusable loc-badge" id="loc-badge"><span class="dot"></span><span id="loc-text">Locating…</span></button>
+        <button class="focusable pill" id="to-hub" hidden>Apps</button>
+      </div>
+    </div>
+    <label class="search">
+      <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="11" cy="11" r="7"></circle><path d="M16.5 16.5L21 21"></path></svg>
+      <input class="focusable" id="q" type="search" placeholder="Search a place or say it" autocomplete="off" dir="auto" data-autofocus>
+    </label>
+    <div class="tiles">
+      <button class="focusable tile-btn" id="home-tile"><span class="ico" data-icon="home"></span><span><b>Home</b><small id="home-sub">Not set</small></span></button>
+      <button class="focusable tile-btn" id="work-tile"><span class="ico" data-icon="work"></span><span><b>Work</b><small id="work-sub">Not set</small></span></button>
+      <button class="focusable tile-btn" id="saved-tile"><span class="ico star" data-icon="star"></span><span><b>Saved</b><small id="saved-sub">0 places</small></span></button>
+      <button class="focusable tile-btn" id="recent-tile"><span class="ico" data-icon="clock"></span><span><b>Recent</b><small id="recent-sub">None yet</small></span></button>
+    </div>
+    <p class="hint-line" id="home-hint">Arrows move · pinch selects · Back closes</p>
+  </main>
+
+  <!-- 2. A list of places: search results, saved, recent -->
+  <main class="screen" id="list-view" hidden>
+    <div class="row spread">
+      <h1 class="subtitle" id="list-title" dir="auto">Results</h1>
+      <span class="quiet" id="list-note"></span>
+    </div>
+    <div class="list" id="place-list"></div>
+    <p class="message" id="list-status" hidden></p>
+  </main>
+
+  <!-- 3. A place: pick how to go -->
+  <main class="screen" id="place-view" hidden>
+    <div class="row spread place-head">
+      <div class="head-text">
+        <h1 class="subtitle big" id="place-name" dir="auto"></h1>
+        <p class="quiet one-line" id="place-sub" dir="auto"></p>
+      </div>
+    </div>
+    <div class="mini-map"><img id="place-map" alt="Map of the route"></div>
+    <div class="modes" id="modes">
+      <button class="focusable mode" data-mode="walk"><span class="ico" data-icon="walk"></span><span><b class="t">…</b><small>Walk</small></span></button>
+      <button class="focusable mode" data-mode="bike"><span class="ico" data-icon="bike"></span><span><b class="t">…</b><small>Bike</small></span></button>
+      <button class="focusable mode" data-mode="drive"><span class="ico" data-icon="car"></span><span><b class="t">…</b><small>Drive</small></span></button>
+      <button class="focusable mode" data-mode="transit"><span class="ico" data-icon="bus"></span><span><b class="t">…</b><small>Transit</small></span></button>
+    </div>
+    <div class="row actions">
+      <button class="focusable pill wide" id="save-btn">Save</button>
+      <button class="focusable pill wide" id="set-home-btn">Set Home</button>
+      <button class="focusable pill wide" id="set-work-btn">Set Work</button>
+    </div>
+  </main>
+
+  <!-- 4. Route on the map -->
+  <main class="screen full" id="overview-view" hidden>
+    <img class="full-map" id="overview-map" alt="Route on the map">
+    <div class="top-bar"><span class="ico" id="ov-icon"></span><b id="ov-time"></b><span class="quiet" id="ov-sub"></span></div>
+    <p class="warn" id="ov-warn" hidden></p>
+    <div class="bottom-bar">
+      <button class="focusable big-btn primary" id="start-btn" data-autofocus>Start</button>
+      <button class="focusable big-btn" id="steps-btn">Steps</button>
+    </div>
+  </main>
+
+  <!-- 5. Steps / transit itinerary -->
+  <main class="screen" id="steps-view" hidden>
+    <div class="row spread">
+      <h1 class="subtitle" id="steps-title">Steps</h1>
+      <span class="quiet" id="steps-sub"></span>
+    </div>
+    <div class="list" id="steps-list"></div>
+  </main>
+
+  <!-- 6. Guidance -->
+  <main class="screen" id="guide-view" hidden>
+    <div class="maneuver">
+      <span class="arrow" id="g-arrow"></span>
+      <div class="m-text">
+        <span class="dist" id="g-dist"></span>
+        <span class="instr" id="g-instr" dir="auto"></span>
+      </div>
+    </div>
+    <p class="quiet then" id="g-then" dir="auto"></p>
+    <div class="strip" id="g-strip">
+      <img id="g-map" alt="Map around you">
+      <span class="me" id="g-me"></span>
+    </div>
+    <div class="row spread g-foot">
+      <span class="eta" id="g-eta"></span>
+      <button class="focusable pill" id="g-map-btn">Map</button>
+    </div>
+    <p class="drive-note" id="g-drive-note" hidden>Glance view · Back to stop</p>
+  </main>
+
+  <!-- 7. Location check -->
+  <main class="screen" id="loc-view" hidden>
+    <h1 class="subtitle">Location check</h1>
+    <dl class="facts" id="loc-facts"></dl>
+    <p class="quiet" id="loc-help">Location comes from your phone through the Meta AI app. Keep this open and walk a few steps.</p>
+    <button class="focusable pill wide" id="compass-btn">Allow compass</button>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

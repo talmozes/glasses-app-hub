@@ -1,0 +1,96 @@
+/* Maps for the glasses. Black is see-through, so maps are drawn dark with a bright route. */
+:root { --go: #7dffb0; --dest: #ff8a5c; --star: #ffd166; }
+
+.ico { display: inline-flex; width: 34px; height: 34px; flex: none; }
+.ico svg, .search svg, .arrow svg { width: 100%; height: 100%; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; }
+.ico.star { color: var(--star); }
+
+.loc-badge { display: flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; font-size: 18px; color: var(--quiet); }
+.loc-badge .dot { width: 14px; height: 14px; border-radius: 50%; background: var(--quiet); }
+.loc-badge.ok { color: var(--go); }
+.loc-badge.ok .dot { background: var(--go); }
+.loc-badge.bad { color: var(--dest); }
+.loc-badge.bad .dot { background: var(--dest); }
+
+.search { display: flex; align-items: center; gap: 14px; }
+.search svg { width: 30px; height: 30px; color: var(--accent); flex: none; }
+.search input { flex: 1; height: 88px; padding: 0 22px; font-size: 24px; background: var(--panel); }
+.search input::placeholder { color: var(--quiet); }
+
+.tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; }
+.tile-btn, .mode, .row-btn { display: flex; align-items: center; gap: 14px; padding: 0 18px; background: var(--panel); text-align: left; }
+.tile-btn { height: 100px; }
+.tile-btn b, .mode b { display: block; font-size: 24px; }
+.tile-btn small, .mode small { display: block; font-size: 17px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.tile-btn > span:last-child, .mode > span:last-child, .row-btn > span:last-child { min-width: 0; }
+.hint-line { margin: auto 0 0; text-align: center; font-size: 16px; color: #8a979f; }
+
+.list { display: flex; flex-direction: column; gap: 12px; overflow-y: auto; flex: 1 1 0; min-height: 0; padding: 4px; margin: -4px; }
+.row-btn { min-height: 88px; padding: 10px 18px; flex: none; }
+.row-btn b { display: block; font-size: 22px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-btn small { display: block; font-size: 17px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.attribution { font-size: 14px; color: #8a979f; text-align: right; }
+
+.place-head .head-text { min-width: 0; }
+.subtitle.big { font-size: 30px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.one-line { margin: 4px 0 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.mini-map { height: 130px; border: 2px solid #1f2b30; border-radius: 18px; overflow: hidden; flex: none; }
+.mini-map img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.modes { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.mode { height: 92px; }
+.mode.none { opacity: 0.45; }
+.actions { gap: 12px; margin-top: auto; }
+.pill.wide { flex: 1; text-align: center; min-height: 72px; display: flex; align-items: center; justify-content: center; }
+.pill.on { color: var(--star); }
+
+.screen.full { padding: 0; position: relative; }
+.full-map { position: absolute; inset: 0; width: 600px; height: 600px; object-fit: cover; }
+.top-bar { position: absolute; left: 20px; right: 20px; top: 20px; display: flex; align-items: center; gap: 12px; padding: 14px 18px; border-radius: 20px; background: rgba(0, 0, 0, 0.85); border: 2px solid #1f2b30; }
+.top-bar b { font-size: 26px; }
+.top-bar .ico { color: var(--accent); width: 30px; height: 30px; }
+.warn { position: absolute; left: 20px; right: 20px; top: 96px; margin: 0; padding: 8px 14px; border-radius: 14px; background: rgba(0, 0, 0, 0.85); color: var(--star); font-size: 16px; }
+.bottom-bar { position: absolute; left: 20px; right: 20px; bottom: 20px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.big-btn { height: 88px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; background: #000; }
+
+.step { display: flex; gap: 14px; align-items: flex-start; padding: 12px 16px; min-height: 72px; flex: none; }
+.step .ico { width: 30px; height: 30px; color: var(--accent); margin-top: 2px; }
+.step b { display: block; font-size: 21px; font-weight: 600; }
+.step small { display: block; font-size: 17px; color: var(--quiet); }
+.step.now { border-color: var(--go); }
+.badge { display: inline-flex; align-items: center; justify-content: center; min-width: 52px; height: 40px; padding: 0 10px; border-radius: 10px; background: var(--accent); color: #000; font-weight: 700; font-size: 22px; flex: none; }
+
+.maneuver { display: flex; align-items: center; gap: 22px; }
+.arrow { width: 132px; height: 132px; flex: none; color: var(--accent); display: flex; align-items: center; justify-content: center; }
+.arrow svg { stroke-width: 4.5; }
+.arrow .badge { min-width: 96px; height: 72px; font-size: 36px; border-radius: 16px; }
+.m-text { display: flex; flex-direction: column; gap: 6px; min-width: 0; }
+.dist { font-size: 64px; font-weight: 700; line-height: 1; }
+.instr { font-size: 26px; font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.then { margin: 0; font-size: 20px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.strip { position: relative; height: 200px; border: 2px solid #1f2b30; border-radius: 18px; overflow: hidden; flex: none; }
+.strip img { width: 100%; height: 100%; object-fit: cover; display: block; }
+.me { position: absolute; left: 50%; top: 50%; width: 0; height: 0; margin: -14px 0 0 -12px; border-left: 12px solid transparent; border-right: 12px solid transparent; border-bottom: 28px solid var(--go); transform-origin: 12px 18px; }
+.me.no-heading { width: 22px; height: 22px; border: 0; border-radius: 50%; background: var(--go); margin: -11px 0 0 -11px; }
+.g-foot { margin-top: auto; }
+.eta { font-size: 22px; }
+.eta b { font-weight: 700; }
+#g-map-btn { min-height: 88px; padding: 0 26px; display: flex; align-items: center; }
+
+/* Driving: glance only, no map, no buttons. */
+#guide-view.drive { align-items: center; text-align: center; padding-top: 40px; }
+#guide-view.drive .maneuver { flex-direction: column; gap: 14px; }
+#guide-view.drive .arrow { width: 180px; height: 180px; }
+#guide-view.drive .dist { font-size: 84px; }
+#guide-view.drive .m-text { align-items: center; }
+#guide-view.drive .instr { font-size: 30px; }
+#guide-view.drive .strip, #guide-view.drive #g-map-btn { display: none; }
+#guide-view.drive .g-foot { justify-content: center; }
+.drive-note { margin: 0; font-size: 17px; color: #8a979f; }
+#guide-view.arrived .arrow { color: var(--go); }
+
+.facts { display: grid; grid-template-columns: 200px 1fr; gap: 8px 16px; margin: 0; font-size: 20px; }
+.facts dt { color: var(--quiet); }
+.facts dd { margin: 0; font-variant-numeric: tabular-nums; }
+.list .big-btn { flex: none; }
+.big-btn.primary { border-color: var(--accent); }
+#compass-btn { flex: none; }

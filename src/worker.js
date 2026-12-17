@@ -2,6 +2,7 @@
 //
 //   /api/whatsapp/*               WhatsApp app (see src/whatsapp.js; paired devices only)
 //   /api/whatsapp-pair/code       pairing code for the laptop page (behind Cloudflare Access)
+//   /api/maps/*                   Maps app (see src/maps.js; secret MAPS_API_KEY)
 //   GET /api/apps                 app list for the hub
 //   GET /api/yt/trending          most popular embeddable videos
 //   GET /api/yt/search?q=cats     search embeddable videos
@@ -12,6 +13,7 @@
 // so results are cached at the edge.
 
 import { handleWhatsApp, handlePairing } from "./whatsapp.js";
+import { handleMaps } from "./maps.js";
 
 const API = "https://www.googleapis.com/youtube/v3";
 
@@ -152,6 +154,9 @@ export default {
     }
     if (url.pathname.startsWith("/api/whatsapp/")) {
       return handleWhatsApp(request, env, url.pathname.slice("/api/whatsapp/".length));
+    }
+    if (url.pathname.startsWith("/api/maps/")) {
+      return handleMaps(request, env, ctx, url.pathname.slice("/api/maps/".length));
     }
     if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
     if (url.pathname === "/api/apps") return handleApps(request, env);

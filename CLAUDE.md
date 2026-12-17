@@ -39,3 +39,13 @@ holds `WA_BRIDGE_TOKEN` (= the bridge's `GLASSES_TOKEN`) and fails closed withou
   glasses, it gets a signed HttpOnly device cookie (180 days, keyed by `WA_BRIDGE_TOKEN`).
 - Every send goes through the confirm screen. Other apps use the bridge all the time: bridge
   changes must be additive, and a bridge deploy restarts its WhatsApp link, so ask Tal first.
+
+## Maps
+`/maps/` uses Google Maps Platform through `/api/maps/*` (`src/maps.js`): Routes API (walk, bike,
+drive, transit), Places API (New) Text Search, Maps Static API (dark style, proxied as an image).
+Worker secret `MAPS_API_KEY`, restricted in Google Cloud to those three APIs; it never goes to the browser.
+- Google's terms: Google route data only on a Google map, no text-to-speech of Google content.
+- The glasses have no GPS: `navigator.geolocation` comes from the phone; heading is often null.
+  `/maps/` has a Location check screen (tap the location badge) for testing on the glasses.
+- Maps must stay dark (additive display). Saved places live in localStorage for now; importing
+  Google Takeout (Maps (your places) + Saved) is the planned next step (no Google API for lists).
