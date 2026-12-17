@@ -95,25 +95,24 @@
     <div class="list" id="steps-list"></div>
   </main>
 
-  <!-- 6. Guidance -->
-  <main class="screen" id="guide-view" hidden>
-    <div class="maneuver">
-      <span class="arrow" id="g-arrow"></span>
-      <div class="m-text">
-        <span class="dist" id="g-dist"></span>
-        <span class="instr" id="g-instr" dir="auto"></span>
+  <!-- 6. Guidance: you on the map, the route, the next instruction -->
+  <main class="screen full" id="guide-view" hidden>
+    <img class="full-map" id="g-map" alt="Map around you">
+    <span class="me" id="g-me"></span>
+    <div class="g-card">
+      <div class="maneuver">
+        <span class="arrow" id="g-arrow"></span>
+        <div class="m-text">
+          <span class="dist" id="g-dist"></span>
+          <span class="instr" id="g-instr" dir="auto"></span>
+        </div>
       </div>
+      <p class="then" id="g-then" dir="auto"></p>
     </div>
-    <p class="quiet then" id="g-then" dir="auto"></p>
-    <div class="strip" id="g-strip">
-      <img id="g-map" alt="Map around you">
-      <span class="me" id="g-me"></span>
-    </div>
-    <div class="row spread g-foot">
+    <div class="g-foot">
       <span class="eta" id="g-eta"></span>
-      <button class="focusable pill" id="g-map-btn">Map</button>
+      <button class="focusable pill" id="g-map-btn">Route</button>
     </div>
-    <p class="drive-note" id="g-drive-note" hidden>Glance view · Back to stop</p>
   </main>
 
   <!-- 7. Location check -->

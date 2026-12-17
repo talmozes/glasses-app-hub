@@ -637,9 +637,10 @@
     buildGuide(routes[mode]);
     $("guide-view").classList.toggle("drive", mode === "drive");
     $("guide-view").classList.remove("arrived");
-    $("g-drive-note").hidden = mode !== "drive";
+    $("g-map").removeAttribute("src");
     open("guide-view");
     if (mode !== "drive") Glasses.focus($("g-map-btn"));
+    else document.activeElement && document.activeElement.blur();
     onGuideFix();
   }
   function stopGuide() { guide = null; }
@@ -710,7 +711,7 @@
       $("g-dist").textContent = "Arrived";
       $("g-instr").textContent = place.name;
       $("g-then").textContent = "";
-      $("g-eta").textContent = "";
+      $("g-eta").textContent = "You're there";
       return;
     }
     const cur = s[g.i];
@@ -763,15 +764,33 @@
     const q = document.createElement("span"); q.className = "quiet"; q.textContent = ` · ${meters(left)} · ${clock(new Date(Date.now() + secs * 1000))}`;
     $("g-eta").append(b, q);
 
-    // Map strip: refresh when we've moved 30 m or the step changed, at most every 10 s.
-    if (mode !== "drive") {
-      const lm = g.lastMap;
-      if (!lm || (lm.i !== g.i || dist(lm.pos, here) > 30) && Date.now() - lm.at > 10_000) {
-        g.lastMap = { pos: here, i: g.i, at: Date.now() };
-        $("g-map").src = `/api/maps/map?w=544&h=200&center=${ll(here)}&zoom=17&path=${encodeURIComponent(g.route.polyline)}&to=${ll(place)}`;
-      }
-      renderArrowHeading();
+    // Map around you: refresh when we've moved 25 m (driving: 150 m) or the step changed,
+    // at most every 8 s. Each refresh is one Maps Static call.
+    const lm = g.lastMap;
+    const moveBy = mode === "drive" ? 150 : 25;
+    const moved = lm ? dist(lm.pos, here) : 0;
+    if (!lm || (lm.i !== g.i || moved > moveBy) && (Date.now() - lm.at > 8_000 || moved > 4 * moveBy)) {
+      g.lastMap = { pos: here, i: g.i, at: Date.now() };
+      const zoom = mode === "drive" ? 16 : 17;
+      $("g-map").src = `/api/maps/map?w=600&h=600&center=${ll(here)}&zoom=${zoom}&path=${encodeURIComponent(g.route.polyline)}&to=${ll(place)}`;
+      // The map is centred on where you were when it was drawn; keep the marker on you.
     }
+    placeMe(here);
+    renderArrowHeading();
+  }
+  // Pixel offset of `here` from the map's centre at the map's zoom (Web Mercator).
+  function placeMe(here) {
+    const lm = guide && guide.lastMap;
+    const me = $("g-me");
+    if (!lm) return;
+    const zoom = mode === "drive" ? 16 : 17;
+    const scale = 256 * 2 ** zoom;
+    const x = (p) => ((p.lng + 180) / 360) * scale;
+    const y = (p) => { const s = Math.sin(rad(p.lat)); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * scale; };
+    const dx = Math.max(-280, Math.min(280, x(here) - x(lm.pos)));
+    const dy = Math.max(-280, Math.min(280, y(here) - y(lm.pos)));
+    me.style.left = `${300 + dx}px`;
+    me.style.top = `${300 + dy}px`;
   }
   function renderArrowHeading() {
     const me = $("g-me");
