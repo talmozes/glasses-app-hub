@@ -115,14 +115,18 @@
   $("go").addEventListener("click", () => { lastQuery = ""; searchNow(); });
 
   // ---------- player ----------
+  let apiReady = null;
   function loadIframeApi() {
-    return new Promise((resolve) => {
-      if (window.YT && window.YT.Player) return resolve();
-      window.onYouTubeIframeAPIReady = resolve;
-      const s = document.createElement("script");
-      s.src = "https://www.youtube.com/iframe_api";
-      document.head.appendChild(s);
-    });
+    if (!apiReady) {
+      apiReady = new Promise((resolve) => {
+        if (window.YT && window.YT.Player) return resolve();
+        window.onYouTubeIframeAPIReady = resolve;
+        const s = document.createElement("script");
+        s.src = "https://www.youtube.com/iframe_api";
+        document.head.appendChild(s);
+      });
+    }
+    return apiReady;
   }
 
   async function openPlayer(video, fromEl) {
@@ -130,6 +134,7 @@
     browse.hidden = true;
     playerView.hidden = false;
     $("now-title").textContent = video.title;
+    $("t-now").textContent = "Loading…";
     $("t-total").textContent = video.duration ? fmt(video.duration) : "0:00";
     await loadIframeApi();
     if (player) {
@@ -158,6 +163,7 @@
   function tick() {
     if (!player || !player.getCurrentTime) return;
     const now = player.getCurrentTime();
+    if (!now && player.getPlayerState() !== YT.PlayerState.PLAYING) return; // still loading
     const total = player.getDuration() || 0;
     $("t-now").textContent = fmt(now);
     if (total) $("t-total").textContent = fmt(total);
@@ -197,4 +203,7 @@
   });
 
   loadTrending();
+  // Load YouTube's player script now, while the list is on screen, so it is
+  // ready by the time a video is chosen.
+  loadIframeApi();
 })();
