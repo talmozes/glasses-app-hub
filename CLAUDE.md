@@ -7,7 +7,12 @@ Web apps for Meta Ray-Ban Display, hosted as a Cloudflare Worker with static ass
 - Fixed 600×600 viewport, no page scroll. Black = see-through: dark backgrounds, bright text.
 - Input is only ArrowUp/Down/Left/Right, Enter, Escape. Every control gets class `focusable`
   and is reachable by arrows. Targets at least 88 px tall where possible.
-- Include `/kit/glasses.css` and `/kit/nav.js`; use `Glasses.onBack` for nested views.
+- Include `/kit/glasses.css` and `/kit/nav.js`.
+- The glasses' Back button is browser history Back (not an Escape key). Every nested view
+  (player, full screen, detail page) must `history.pushState` when it opens and close on
+  `popstate`; make `Glasses.onBack` call `history.back()`. Otherwise Back closes the whole app.
+- The glasses composer commits text via `input`/`change` events, not Enter: act on those.
+- Keep focus off embedded iframes (`tabindex=-1`, `pointer-events:none`) or pinches go to them.
 - `<meta name="mrbd-web-app-capable" content="yes">` in every app's head. Icons are PNG ≥ 52 px; no SVG icons.
 - Text entry: `type="search"` or `text` inputs only (the on-glasses composer doesn't work on password fields).
 - Never navigate to another domain; fetch outside data through `/api/*` routes in `src/worker.js`.
