@@ -1,5 +1,6 @@
 // Worker entry: serves the static apps in public/ and the /api routes.
 //
+//   /api/whatsapp/*               WhatsApp app (see src/whatsapp.js; behind Cloudflare Access)
 //   GET /api/apps                 app list for the hub
 //   GET /api/yt/trending          most popular embeddable videos
 //   GET /api/yt/search?q=cats     search embeddable videos
@@ -8,6 +9,8 @@
 // Variables and Secrets, or .dev.vars locally). Var: YT_REGION (default IL).
 // YouTube quota is 10,000 units a day; trending costs 1, a search costs 100,
 // so results are cached at the edge.
+
+import { handleWhatsApp } from "./whatsapp.js";
 
 const API = "https://www.googleapis.com/youtube/v3";
 
@@ -143,6 +146,9 @@ export default {
       return Response.redirect(url.toString(), 301);
     }
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
+    if (url.pathname.startsWith("/api/whatsapp/")) {
+      return handleWhatsApp(request, env, url.pathname.slice("/api/whatsapp/".length));
+    }
     if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
     if (url.pathname === "/api/apps") return handleApps(request, env);
     if (url.pathname.startsWith("/api/yt/")) {

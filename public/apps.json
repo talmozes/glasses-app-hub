@@ -1,3 +1,4 @@
 [
-  { "name": "YouTube", "path": "/youtube/", "icon": "▶", "kind": "API adapter" }
+  {"name": "YouTube", "path": "/youtube/", "icon": "▶", "kind": "API adapter"},
+  {"name": "WhatsApp", "path": "/whatsapp/", "icon": "✉", "kind": "Messages"}
 ]
