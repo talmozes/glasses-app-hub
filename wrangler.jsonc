@@ -3,6 +3,9 @@
   "name": "glasses-app-hub",
   "main": "src/worker.js",
   "compatibility_date": "2026-12-01",
+  // Keep variables set in the Cloudflare dashboard (like YT_API_KEY) when
+  // deploying from GitHub, instead of replacing them with the ones below.
+  "keep_vars": true,
   "assets": {
     "directory": "public",
     "binding": "ASSETS",
