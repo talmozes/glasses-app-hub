@@ -55,7 +55,24 @@
 .progress-row { font-size: 18px; color: var(--quiet); gap: 12px; }
 .bar { flex: 1 1 0; height: 6px; border-radius: 3px; background: var(--line); overflow: hidden; }
 .bar-fill { height: 100%; width: 0; background: var(--accent); }
-.controls { justify-content: center; gap: 16px; }
+.controls { justify-content: center; gap: 12px; }
+.controls .round { width: 84px; height: 84px; }
+
+/* The video's iframe must never take focus: our buttons stay in control. */
+.frame { pointer-events: none; }
+
+/* Full screen: the video fills the display, controls hidden. */
+.full-hint { display: none; }
+.player.full { padding: 0; gap: 0; justify-content: center; }
+.player.full .now, .player.full .controls { display: none; }
+.player.full .frame { border-radius: 0; width: 600px; }
+.player.full .full-hint {
+  display: block; position: absolute; left: 0; right: 0; bottom: 18px;
+  margin: 0; text-align: center; font-size: 16px; color: var(--quiet);
+  transition: opacity 0.4s;
+}
+.player.full .full-hint.faded { opacity: 0; }
+
 
 #search-box .input { flex: 1 1 0; min-width: 0; }
 .go { height: 64px; padding: 0 24px; font-weight: 700; }

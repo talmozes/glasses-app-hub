@@ -137,6 +137,8 @@
     $("t-now").textContent = "Loading…";
     $("t-total").textContent = video.duration ? fmt(video.duration) : "0:00";
     await loadIframeApi();
+    wantPlaying = true;
+    $("play").textContent = "❚❚";
     if (player) {
       player.loadVideoById(video.id);
     } else {
@@ -147,7 +149,7 @@
           origin: location.origin, widget_referrer: location.href,
         },
         events: {
-          onReady: (e) => e.target.playVideo(),
+          onReady: (e) => { e.target.playVideo(); keepFocusHere(); },
           onStateChange: updatePlayIcon,
           onError: () => {
             $("now-title").textContent = "This video can't play outside YouTube.";
@@ -170,24 +172,84 @@
     $("bar").style.width = total ? `${(now / total) * 100}%` : "0";
   }
 
-  function updatePlayIcon() {
-    const playing = player && player.getPlayerState && player.getPlayerState() === YT.PlayerState.PLAYING;
-    $("play").textContent = playing ? "❚❚" : "▶";
+  // What the person asked for. A video that is still buffering counts as
+  // playing, so pressing pause while it loads pauses it.
+  let wantPlaying = true;
+
+  function updatePlayIcon(e) {
+    if (e && typeof e.data === "number") {
+      if (e.data === YT.PlayerState.PLAYING || e.data === YT.PlayerState.BUFFERING) wantPlaying = true;
+      if (e.data === YT.PlayerState.PAUSED || e.data === YT.PlayerState.ENDED) wantPlaying = false;
+    }
+    $("play").textContent = wantPlaying ? "❚❚" : "▶";
+    keepFocusHere();
   }
+
+  function togglePlay() {
+    if (!player || !player.playVideo) return;
+    wantPlaying = !wantPlaying;
+    wantPlaying ? player.playVideo() : player.pauseVideo();
+    $("play").textContent = wantPlaying ? "❚❚" : "▶";
+  }
+
+  // If the YouTube frame grabs focus, the glasses' pinch goes to it and our
+  // buttons stop responding. Pull focus back to our controls.
+  function keepFocusHere() {
+    const iframe = playerView.querySelector("iframe");
+    if (iframe) iframe.setAttribute("tabindex", "-1");
+    if (playerView.hidden) return;
+    const a = document.activeElement;
+    if (!a || a === document.body || a.tagName === "IFRAME") {
+      Glasses.focus(playerView.classList.contains("full") ? null : $("play"));
+      if (playerView.classList.contains("full")) window.focus();
+    }
+  }
+  window.addEventListener("blur", () => setTimeout(keepFocusHere, 0));
+
+  // ---------- full screen ----------
+  let hintTimer = null;
+  function showHint() {
+    const h = $("full-hint");
+    h.classList.remove("faded");
+    clearTimeout(hintTimer);
+    hintTimer = setTimeout(() => h.classList.add("faded"), 3000);
+  }
+  function enterFull() {
+    playerView.classList.add("full");
+    document.activeElement && document.activeElement.blur();
+    showHint();
+  }
+  function exitFull() {
+    playerView.classList.remove("full");
+    Glasses.focus($("full"));
+  }
+  $("full").addEventListener("click", enterFull);
+
+  // In full screen every gesture controls the video; nothing is focusable.
+  window.addEventListener("keydown", (e) => {
+    if (playerView.hidden || !playerView.classList.contains("full")) return;
+    const seek = (d) => player && player.seekTo(Math.max(0, player.getCurrentTime() + d), true);
+    if (e.key === "Enter" || e.key === " ") togglePlay();
+    else if (e.key === "ArrowRight") seek(10);
+    else if (e.key === "ArrowLeft") seek(-10);
+    else if (e.key === "ArrowUp" || e.key === "ArrowDown") { /* show the hint only */ }
+    else if (e.key === "Escape" || e.key === "Backspace") exitFull();
+    else return;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+    showHint();
+  }, true);
 
   function closePlayer() {
     clearInterval(ticker);
     if (player && player.pauseVideo) player.pauseVideo();
+    playerView.classList.remove("full");
     playerView.hidden = true;
     browse.hidden = false;
     if (lastFocused) Glasses.focus(lastFocused);
   }
 
-  $("play").addEventListener("click", () => {
-    if (!player) return;
-    const playing = player.getPlayerState() === YT.PlayerState.PLAYING;
-    playing ? player.pauseVideo() : player.playVideo();
-  });
+  $("play").addEventListener("click", togglePlay);
   $("back10").addEventListener("click", () => player && player.seekTo(Math.max(0, player.getCurrentTime() - 10), true));
   $("fwd10").addEventListener("click", () => player && player.seekTo(player.getCurrentTime() + 10, true));
   $("mute").addEventListener("click", () => {
