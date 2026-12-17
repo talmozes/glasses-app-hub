@@ -70,5 +70,5 @@ reads them in; Microsoft has no API to accounts added to Outlook, so go to Googl
 - Inbox headers come through Gmail's batch endpoint so all accounts fit in a few subrequests.
 - Trash is Gmail Trash, never a permanent delete.
 - Reply (`POST /api/mail/reply`): to the sender only (Reply-To, else From), from the account the mail
-  came to, same thread, original quoted; only from the glasses confirm screen. `gmail.modify` covers
+  came to, same thread; sent as plain text + HTML with the original quoted (inline cid: images dropped); only from the glasses confirm screen. `gmail.modify` covers
   sending, so no extra scope. No new mail, forward or reply-all unless Tal asks.

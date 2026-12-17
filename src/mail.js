@@ -261,7 +261,38 @@ export function extractBody(payload) {
     for (const c of p.parts || []) walk(c);
   })(payload);
   const text = plain !== null && plain.trim() ? plain.replace(/\r\n/g, "\n").trim() : (html !== null ? htmlToText(html) : "");
-  return { text, attachments };
+  return { text: cleanText(text), html, attachments };
+}
+
+// Plain-text versions of HTML mail (Outlook's above all) carry inline-image placeholders
+// "[cid:image001.png@01DC…]" and link targets "LinkedIn<https://…>". On the glasses, and in a
+// quoted reply, those are noise: drop the images and the link targets, keep the words.
+export function cleanText(text) {
+  return String(text)
+    .replace(/\[cid:[^\]]*\]\s*<(?:https?|mailto):[^>\s]*>/gi, "")   // linked inline image
+    .replace(/\[(?:cid:|image:)[^\]]*\]/gi, "")                       // inline image
+    .replace(/(\S)<(?:https?|mailto):[^>\s]*>/gi, "$1")               // "text<url>" -> "text"
+    .replace(/<((?:https?):[^>\s]*)>/gi, "$1")                       // "<url>" alone -> "url"
+    .replace(/<mailto:[^>\s]*>/gi, "")
+    .replace(/[ \t]+\n/g, "\n")
+    .replace(/\n{3,}/g, "\n\n")
+    .trim();
+}
+
+const escapeHtml = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+
+// The original's HTML, ready to sit inside a quote: only its <body>, no scripts or styles, and no
+// inline images (they live in the original as attachments and would show as broken pictures).
+export function quotableHtml(html) {
+  let h = String(html || "");
+  const body = /<body[^>]*>([\s\S]*?)<\/body>/i.exec(h);
+  if (body) h = body[1];
+  return h
+    .replace(/<(script|style|head|title)\b[\s\S]*?<\/\1\s*>/gi, "")
+    .replace(/<\/?(script|style|meta|link|base|html|body)\b[^>]*>/gi, "")
+    .replace(/<img\b[^>]*\bsrc\s*=\s*["']?cid:[^>]*>/gi, "")
+    .replace(/\son[a-z]+\s*=\s*("[^"]*"|'[^']*'|[^\s>]+)/gi, "")
+    .slice(0, 200_000);
 }
 
 // Folds the quoted history away: everything from "On … wrote:", "-----Original Message-----",
@@ -322,25 +353,43 @@ export function buildReply({ fromEmail, original, text, when = new Date() }) {
   const subject = /^re:/i.test(subject0) ? subject0 : `Re: ${subject0}`;
   const msgId = oneLine(header(original, "Message-ID") || header(original, "Message-Id"));
   const refs = oneLine([header(original, "References"), msgId].filter(Boolean).join(" "));
-  const { text: origText } = extractBody(original.payload);
+  const { text: origText, html: origHtml } = extractBody(original.payload);
   const quotedFrom = oneLine(header(original, "From"));
   const date = oneLine(header(original, "Date"));
-  const quote = splitQuoted(origText).main.slice(0, 8000).split("\n").map((l) => `> ${l}`).join("\n");
-  const body = `${String(text).trim()}\n\nOn ${date}, ${quotedFrom} wrote:\n${quote}\n`;
+  const said = `On ${date}, ${quotedFrom} wrote:`;
+  const mine = String(text).trim();
+  const quote = origText.slice(0, 20000).split("\n").map((l) => `> ${l}`).join("\n");
+  const plainBody = `${mine}\n\n${said}\n${quote}\n`;
+  const quotedHtml = origHtml ? quotableHtml(origHtml) : escapeHtml(origText).replace(/\n/g, "<br>");
+  const htmlBody = `<div dir="auto">${escapeHtml(mine).replace(/\n/g, "<br>")}</div><br>` +
+    `<div class="gmail_quote"><div dir="ltr" class="gmail_attr">${escapeHtml(said)}<br></div>` +
+    `<blockquote class="gmail_quote" style="margin:0 0 0 .8ex;border-left:1px #ccc solid;padding-left:1ex">${quotedHtml}</blockquote></div>`;
+  const alt = `alt${crypto.getRandomValues(new Uint32Array(2)).join("")}`;
+  const wrap = (t) => b64utf8(t).replace(/(.{76})/g, "$1\r\n");
   const name = to.name && to.name !== to.email ? `${encodeWord(to.name.replace(/"/g, ""))} <${to.email}>` : to.email;
   const lines = [
     `From: ${fromEmail}`,
     `To: ${name}`,
     `Subject: ${encodeWord(subject)}`,
-    msgId && `In-Reply-To: ${msgId}`,
-    refs && `References: ${refs}`,
+    msgId ? `In-Reply-To: ${msgId}` : null,
+    refs ? `References: ${refs}` : null,
     `Date: ${when.toUTCString().replace("GMT", "+0000")}`,
     "MIME-Version: 1.0",
+    `Content-Type: multipart/alternative; boundary="${alt}"`,
+    "",
+    `--${alt}`,
     'Content-Type: text/plain; charset="UTF-8"',
     "Content-Transfer-Encoding: base64",
     "",
-    b64utf8(body).replace(/(.{76})/g, "$1\r\n"),
-  ].filter((l) => l !== null && l !== undefined && l !== false);
+    wrap(plainBody),
+    `--${alt}`,
+    'Content-Type: text/html; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    wrap(htmlBody),
+    `--${alt}--`,
+    "",
+  ].filter((l) => l !== null);
   return { raw: b64url(lines.join("\r\n")), to };
 }
 
