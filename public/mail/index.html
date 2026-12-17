@@ -51,14 +51,38 @@
   <main class="screen" id="actions-view" hidden>
     <div class="from" id="a-from" dir="auto"></div>
     <div class="quiet subject-line" id="a-subject" dir="auto"></div>
+    <button class="focusable act wide reply" id="act-reply" data-autofocus>Reply</button>
     <div class="grid-actions">
-      <button class="focusable act" id="act-unread" data-autofocus>Mark unread</button>
+      <button class="focusable act" id="act-unread">Mark unread</button>
       <button class="focusable act" id="act-star">Star</button>
       <button class="focusable act" id="act-archive">Archive</button>
       <button class="focusable act" id="act-trash">Move to Trash</button>
     </div>
     <button class="focusable act wide" id="act-quoted">Show earlier messages</button>
     <p class="message" id="a-status" hidden></p>
+  </main>
+
+  <!-- 4. Reply -->
+  <main class="screen" id="reply-view" hidden>
+    <div class="quiet">Reply to <b class="ink" id="reply-to" dir="auto"></b></div>
+    <input class="input focusable" id="reply-text" type="text" placeholder="Pinch, then speak or write" autocomplete="off" dir="auto" data-autofocus>
+    <button class="focusable pill wide" id="review-btn">Review and send</button>
+    <div class="quiet small">Quick replies</div>
+    <div class="quick" id="quick"></div>
+  </main>
+
+  <!-- 5. Confirm -->
+  <main class="screen" id="confirm-view" hidden>
+    <div class="quiet">Send to</div>
+    <div class="confirm-to" id="confirm-to" dir="auto"></div>
+    <div class="quiet small" id="confirm-from"></div>
+    <div class="confirm-text" id="confirm-text" dir="auto"></div>
+    <p class="message" id="confirm-status" hidden></p>
+    <button class="focusable send" id="send-btn" data-autofocus>Send</button>
+    <div class="row actions">
+      <button class="focusable pill wide" id="edit-btn">Edit</button>
+      <button class="focusable pill wide" id="cancel-btn">Cancel</button>
+    </div>
   </main>
 
   <script src="./app.js"></script>
