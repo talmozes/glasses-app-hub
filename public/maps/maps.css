@@ -88,7 +88,7 @@
 .drive-note { margin: 0; font-size: 17px; color: #8a979f; }
 #guide-view.arrived .arrow { color: var(--go); }
 
-.facts { display: grid; grid-template-columns: 200px 1fr; gap: 8px 16px; margin: 0; font-size: 20px; }
+.facts { display: grid; grid-template-columns: 170px 1fr; gap: 4px 16px; margin: 0; font-size: 20px; }
 .facts dt { color: var(--quiet); }
 .facts dd { margin: 0; font-variant-numeric: tabular-nums; }
 .list .big-btn { flex: none; }

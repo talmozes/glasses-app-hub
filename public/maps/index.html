@@ -28,7 +28,7 @@
     <div class="tiles">
       <button class="focusable tile-btn" id="home-tile"><span class="ico" data-icon="home"></span><span><b>Home</b><small id="home-sub">Not set</small></span></button>
       <button class="focusable tile-btn" id="work-tile"><span class="ico" data-icon="work"></span><span><b>Work</b><small id="work-sub">Not set</small></span></button>
-      <button class="focusable tile-btn" id="saved-tile"><span class="ico star" data-icon="star"></span><span><b>Saved</b><small id="saved-sub">0 places</small></span></button>
+      <button class="focusable tile-btn" id="saved-tile"><span class="ico star" data-icon="star"></span><span><b>My lists</b><small id="saved-sub">Google + saved here</small></span></button>
       <button class="focusable tile-btn" id="recent-tile"><span class="ico" data-icon="clock"></span><span><b>Recent</b><small id="recent-sub">None yet</small></span></button>
     </div>
     <p class="hint-line" id="home-hint">Arrows move · pinch selects · Back closes</p>
@@ -42,6 +42,15 @@
     </div>
     <div class="list" id="place-list"></div>
     <p class="message" id="list-status" hidden></p>
+  </main>
+
+  <!-- 2b. Pair (once) to see Google places -->
+  <main class="screen" id="pair-view" hidden>
+    <h1 class="subtitle">Pair to see your Google places</h1>
+    <p class="quiet">On your laptop, open <b class="ink">metappss.com/maps-setup</b>. Select the box below and say or write the 10-digit code shown there.</p>
+    <input class="input focusable" id="pair-code" type="text" inputmode="numeric" placeholder="Pinch, then say the code" autocomplete="off" data-autofocus>
+    <p class="quiet" id="pair-status"></p>
+    <button class="focusable pill wide" id="pair-btn">Pair</button>
   </main>
 
   <!-- 3. A place: pick how to go -->
@@ -111,9 +120,10 @@
   <main class="screen" id="loc-view" hidden>
     <h1 class="subtitle">Location check</h1>
     <dl class="facts" id="loc-facts"></dl>
-    <p class="quiet" id="loc-help">Location comes from your phone. If it says blocked: allow it in this app's Permissions (app menu), and set the Meta AI app's location on the phone to Always and Precise.</p>
+    <p class="quiet" id="loc-help">Location comes from your phone (Meta AI app: Always + Precise).</p>
     <div class="row actions">
-      <button class="focusable pill wide" id="retry-loc-btn">Try location again</button>
+      <button class="focusable pill wide" id="retry-loc-btn">Try again</button>
+      <button class="focusable pill wide" id="oneshot-btn">One read</button>
       <button class="focusable pill wide" id="compass-btn">Allow compass</button>
     </div>
   </main>

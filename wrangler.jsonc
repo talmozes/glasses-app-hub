@@ -13,7 +13,11 @@
   },
   "vars": {
     "YT_REGION": "IL"
-  }
+  },
+  // Tal's Google Maps places for /maps (src/places.js). KV namespace "maps-places".
+  "kv_namespaces": [
+    { "binding": "PLACES", "id": "f5040f98dacd4f88bf2a764b7b280d43" }
+  ]
   // Week 3: app registry in KV. Create it with
   //   npx wrangler kv namespace create APPS
   // then add: "kv_namespaces": [{ "binding": "APPS", "id": "<id>" }]

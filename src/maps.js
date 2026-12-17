@@ -6,6 +6,7 @@
 //   GET /api/maps/map?w=600&h=600&path=<encoded polyline>&from=lat,lng&to=lat,lng
 //   GET /api/maps/map?w=544&h=200&center=lat,lng&zoom=17&path=...
 //                                                      Maps Static API, dark style, as an image
+//   POST /api/maps/pair, GET /api/maps/places, GET /api/maps/place?id=   saved places (src/places.js)
 //
 // The key (Worker secret MAPS_API_KEY) never reaches the browser: every Google call, the map
 // image included, goes through here. Restrict the key in Google Cloud to Routes API,
@@ -13,6 +14,8 @@
 //
 // Abuse guard: only pages of this site may call these routes (Sec-Fetch-Site / Origin), and
 // each address gets at most RATE_MAX calls per 10 minutes (best effort, per Worker instance).
+
+import { handlePlacesApi } from "./places.js";
 
 const ROUTES = "https://routes.googleapis.com/directions/v2:computeRoutes";
 const PLACES = "https://places.googleapis.com/v1/places:searchText";
@@ -216,6 +219,8 @@ export function staticMapUrl(env, params) {
 
 export async function handleMaps(request, env, ctx, route, deps = {}) {
   const fetcher = deps.fetch || fetch;
+  // Saved places: pairing and the stored list have their own checks (src/places.js).
+  if (route === "pair" || route === "places") return handlePlacesApi(request, env, route, deps);
   if (!env.MAPS_API_KEY) return json({ error: "Maps isn't set up yet (MAPS_API_KEY)" }, 503);
   if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
   if (!fromThisSite(request)) return json({ error: "forbidden" }, 403);
@@ -224,6 +229,8 @@ export async function handleMaps(request, env, ctx, route, deps = {}) {
   }
   const url = new URL(request.url);
   const p = url.searchParams;
+
+  if (route === "place") return handlePlacesApi(request, env, route, deps);
 
   try {
     if (route === "search") {

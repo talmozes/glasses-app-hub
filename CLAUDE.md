@@ -47,5 +47,11 @@ Worker secret `MAPS_API_KEY`, restricted in Google Cloud to those three APIs; it
 - Google's terms: Google route data only on a Google map, no text-to-speech of Google content.
 - The glasses have no GPS: `navigator.geolocation` comes from the phone; heading is often null.
   `/maps/` has a Location check screen (tap the location badge) for testing on the glasses.
-- Maps must stay dark (additive display). Saved places live in localStorage for now; importing
-  Google Takeout (Maps (your places) + Saved) is the planned next step (no Google API for lists).
+- Maps must stay dark (additive display).
+- Tal's Google places (no Google API for saved lists): Google Takeout zip read in the browser on
+  the laptop page `/maps-setup/` (Access: paths `maps-setup`, `api/maps-setup`), stored in KV
+  binding `PLACES` (key `places`) by `src/places.js`. List places are stored as Google place ID +
+  name; the position is fetched on open (Place Details). The glasses pair once for `/api/maps/places`
+  with the same 10-digit code as WhatsApp (cookie `maps_device`, path `/api/maps`).
+- Location blocked on the glasses although the phone allows it: restart the Meta AI app on the phone.
+  Ask for location only from a pinch, never on page load.
