@@ -1,0 +1,247 @@
+// /api/parcool/* and /api/bonapp/*: Tal's own apps (parcool.ai, bon-app.ai) on the glasses.
+//
+// The glasses screens live here (public/parcool, public/bonapp); this Worker calls each app's API
+// for Tal with a shared secret (header X-Glasses-Token), which the apps accept only for the few
+// routes these screens use (Parcool: server/lib/glasses-access.ts, Bon App: lib/glassesAccess.js).
+// The glasses pair once with the same 10-digit laptop code as WhatsApp, Maps and Mail and get a
+// device cookie per app (parcool_device, bonapp_device; 180 days). The tokens never reach the browser.
+//
+// Parcool (glasses, paired):
+//   POST /api/parcool/pair             {code}
+//   GET  /api/parcool/bays?lat=&lng=   bays near a point, judged for Tal's default car
+//   (place search is /api/maps/search; navigation hands the bay to /maps/?to=lat,lng)
+// Bon App (glasses, paired):
+//   POST /api/bonapp/pair              {code}
+//   GET  /api/bonapp/home?date=YYYY-MM-DD   tonight's dinner + how many items are left to buy
+//   GET  /api/bonapp/shopping          the household list, by aisle
+//   POST /api/bonapp/tick              {id, checked}
+//   GET  /api/bonapp/recipes?q=        saved recipes (tonight's first is the screen's job)
+//   GET  /api/bonapp/recipe?id=        one recipe: ingredients and the method as steps
+//
+// Settings (Cloudflare > Workers > glasses-app-hub > Settings > Variables and Secrets):
+//   PARCOOL_GLASSES_TOKEN  secret, same value as Parcool's GLASSES_TOKEN Fly secret
+//   BONAPP_GLASSES_TOKEN   secret, same value as Bon App's GLASSES_TOKEN Fly secret
+//   PARCOOL_URL, BONAPP_URL  optional, default https://parcool.ai and https://bon-app.ai
+//   WA_BRIDGE_TOKEN        (already set) keys the pairing codes and device cookies
+
+import { codeIsValid, signedDeviceCookie, deviceIsPaired } from "./whatsapp.js";
+import { fromThisSite } from "./maps.js";
+
+const APPS = {
+  parcool: { name: "Parcool", tokenVar: "PARCOOL_GLASSES_TOKEN", urlVar: "PARCOOL_URL", base: "https://parcool.ai", cookie: "parcool_device" },
+  bonapp: { name: "Bon App", tokenVar: "BONAPP_GLASSES_TOKEN", urlVar: "BONAPP_URL", base: "https://bon-app.ai", cookie: "bonapp_device" },
+};
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+class Upstream extends Error {
+  constructor(status, message) { super(message); this.status = status; }
+}
+
+// Calls the app's own API with the glasses token. Errors become a short message for the screen.
+async function callApp(app, env, fetcher, path, init = {}) {
+  const res = await fetcher(`${env[app.urlVar] || app.base}${path}`, {
+    ...init,
+    headers: { ...(init.headers || {}), "x-glasses-token": env[app.tokenVar], accept: "application/json" },
+  });
+  if (res.status === 401 || res.status === 403) throw new Upstream(502, `${app.name} refused the glasses. Check GLASSES_TOKEN on both sides.`);
+  if (!res.ok) throw new Upstream(502, `${app.name} answered ${res.status}`);
+  return res.json();
+}
+
+// ---------- Parcool ----------
+
+// The same driver details the phone app sends (client/src/lib/driver-params.ts): the default car.
+export function driverParams(cars) {
+  const car = (Array.isArray(cars) ? cars : []).find((c) => c.isDefault) || (Array.isArray(cars) ? cars[0] : undefined);
+  if (!car) return {};
+  const p = {};
+  if (car.residentPermitZone) p.permitZone = car.residentPermitZone;
+  if (car.isEV) p.isEV = "true";
+  if (car.vehicleHeight) p.vehicleHeight = String(car.vehicleHeight);
+  if (car.vehicleClass) p.vehicleClass = car.vehicleClass;
+  if (car.hasBlueBadge) p.blueBadge = "true";
+  if (car.isCarClubMember) p.carClub = "true";
+  return p;
+}
+
+// What the glasses show of a bay; the verdict itself is Parcool's.
+export function slimBay(b) {
+  const e = b.eligibility;
+  return {
+    id: String(b.id), name: b.name, location: b.location, lat: b.lat, lng: b.lng,
+    distance: typeof b.distance === "number" ? Math.round(b.distance) : null,
+    spotType: b.spotType, price: b.price ?? null, standardPrice: b.standardPrice ?? null,
+    priceIsEstimate: !!b.priceIsEstimate, maxStay: b.maxStay ?? null,
+    parkingZoneCode: b.parkingZoneCode ?? null, suspendedUntil: b.suspendedUntil,
+    paymentProvider: b.paymentProvider ?? null, paymentZoneCode: b.paymentZoneCode ?? null,
+    controlHours: b.controlHours ?? null, spaces: b.spaces ?? null, source: b.source,
+    eligibility: e ? {
+      verdict: e.verdict, canPark: e.canPark, category: e.category, headline: e.headline,
+      detail: e.detail, bayLabel: e.bayLabel, changesAt: e.changesAt,
+      next: e.next ? { verdict: e.next.verdict, headline: e.next.headline } : undefined,
+    } : undefined,
+  };
+}
+
+const MAX_BAYS = 40;
+
+async function parcool(route, url, env, fetcher) {
+  if (route === "bays") {
+    const lat = Number(url.searchParams.get("lat"));
+    const lng = Number(url.searchParams.get("lng"));
+    if (!Number.isFinite(lat) || !Number.isFinite(lng) || Math.abs(lat) > 90 || Math.abs(lng) > 180) {
+      return json({ error: "need lat and lng" }, 400);
+    }
+    const cars = await callApp(APPS.parcool, env, fetcher, "/api/vehicle-profiles").catch(() => []);
+    const q = new URLSearchParams({ lat: String(lat), lng: String(lng), progressive: "true", ...driverParams(cars) });
+    const data = await callApp(APPS.parcool, env, fetcher, `/api/parking/search?${q}`);
+    const all = (data.recommendations || []).map(slimBay);
+    const car = (Array.isArray(cars) ? cars : []).find((c) => c.isDefault) || cars[0];
+    return json({
+      bays: all.slice(0, MAX_BAYS),
+      total: all.length,
+      car: car ? { name: car.vehicleName || car.registrationNumber || "Your car", permit: car.residentPermitZone || null } : null,
+      radius: data.metadata?.radiusUsed ?? null,
+    });
+  }
+  return json({ error: "not found" }, 404);
+}
+
+// ---------- Bon App ----------
+
+// public/js/recipeMethod.js in Bon App, so the glasses split a method the way the recipe page does.
+export function methodSteps(text) {
+  const lines = String(text || "").replace(/\r/g, "").split("\n").map((l) => l.trim()).filter(Boolean);
+  const out = [];
+  for (const line of lines) {
+    const m = line.match(/^(?:step|שלב)\s*\d{1,2}\s*[.:)\-–]?\s*(.+)$/i)
+      || line.match(/^\d{1,2}[.)](?:\s+|(?=\D))(.+)$/)
+      || line.match(/^[•*\-–]\s+(.+)$/);
+    const body = (m ? m[1] : line).trim();
+    if (!m && body.length <= 60 && /[:：]$/.test(body)) out.push({ heading: body.replace(/\s*[:：]$/, "") });
+    else out.push({ step: body });
+  }
+  return out;
+}
+
+// One step per glasses screen. A method that is a single paragraph is cut into a sentence or two
+// per screen, so it can still be followed from the hob; headings go on the step after them.
+export function cookSteps(text) {
+  const parts = methodSteps(text);
+  const steps = [];
+  let heading = null;
+  for (const p of parts) {
+    if (p.heading != null) { heading = p.heading; continue; }
+    steps.push({ heading, text: p.step });
+    heading = null;
+  }
+  if (steps.length === 1 && steps[0].text.length > 220) {
+    const sentences = steps[0].text.match(/[^.!?]+[.!?]+["')\]]*\s*|[^.!?]+$/g) || [steps[0].text];
+    const chunks = [];
+    let cur = "";
+    for (const s of sentences) {
+      if (cur && (cur + s).length > 200) { chunks.push(cur.trim()); cur = ""; }
+      cur += s;
+    }
+    if (cur.trim()) chunks.push(cur.trim());
+    return chunks.map((t, i) => ({ heading: i === 0 ? steps[0].heading : null, text: t }));
+  }
+  return steps;
+}
+
+function amount(i) {
+  return [i.quantity, i.unit].filter((x) => x != null && String(x).trim() !== "").join(" ");
+}
+
+const DATE = /^\d{4}-\d{2}-\d{2}$/;
+
+async function bonapp(route, url, request, env, fetcher) {
+  if (route === "home" && request.method === "GET") {
+    const date = url.searchParams.get("date");
+    if (!DATE.test(date || "")) return json({ error: "need date" }, 400);
+    const [plan, list] = await Promise.all([
+      callApp(APPS.bonapp, env, fetcher, `/api/meal-plan?start=${date}&end=${date}`),
+      callApp(APPS.bonapp, env, fetcher, "/api/shopping?scope=household"),
+    ]);
+    const order = { dinner: 0, lunch: 1, breakfast: 2, snack: 3 };
+    const meals = (plan || []).filter((m) => m.recipe_id).sort((a, b) => (order[a.meal_slot] ?? 9) - (order[b.meal_slot] ?? 9));
+    return json({
+      tonight: meals.map((m) => ({ id: m.recipe_id, title: m.recipe_title, slot: m.meal_slot })),
+      left: (list || []).filter((i) => !i.checked).length,
+    });
+  }
+  if (route === "shopping" && request.method === "GET") {
+    const list = await callApp(APPS.bonapp, env, fetcher, "/api/shopping?scope=household");
+    return json({
+      items: (list || []).map((i) => ({ id: i.id, name: i.name, amount: amount(i), aisle: i.aisle || "Other", checked: !!i.checked, by: i.checked_by || null })),
+    });
+  }
+  if (route === "tick" && request.method === "POST") {
+    if (request.headers.get("origin") !== url.origin) return json({ error: "forbidden" }, 403);
+    const { id, checked } = await request.json().catch(() => ({}));
+    if (!Number.isInteger(id) || id <= 0 || typeof checked !== "boolean") return json({ error: "need id and checked" }, 400);
+    const me = await callApp(APPS.bonapp, env, fetcher, "/api/auth/me");
+    const item = await callApp(APPS.bonapp, env, fetcher, `/api/shopping/${id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ checked, checked_by: String(me.name || "").toLowerCase() || undefined }),
+    });
+    return json({ id: item.id, checked: !!item.checked, by: item.checked_by || null });
+  }
+  if (route === "recipes" && request.method === "GET") {
+    const q = (url.searchParams.get("q") || "").trim().slice(0, 80);
+    const list = await callApp(APPS.bonapp, env, fetcher, `/api/recipes${q ? `?q=${encodeURIComponent(q)}` : ""}`);
+    const rows = Array.isArray(list) ? list : list.recipes || [];
+    return json({
+      recipes: rows.slice(0, 60).map((r) => ({ id: r.id, title: r.title, minutes: r.total_minutes ?? null, favorite: !!r.is_favorited })),
+    });
+  }
+  if (route === "recipe" && request.method === "GET") {
+    const id = Number(url.searchParams.get("id"));
+    if (!Number.isInteger(id) || id <= 0) return json({ error: "need id" }, 400);
+    const r = await callApp(APPS.bonapp, env, fetcher, `/api/recipes/${id}`);
+    return json({
+      id: r.id, title: r.title, minutes: r.total_minutes ?? null, servings: r.servings ?? null,
+      ingredients: (r.ingredients || []).map((i) => ({ name: i.name, amount: amount(i) })),
+      steps: cookSteps(r.method),
+    });
+  }
+  return json({ error: "not found" }, 404);
+}
+
+// ---------- shared entry ----------
+
+export async function handleOwnApp(request, env, which, route, deps = {}) {
+  const app = APPS[which];
+  const fetcher = deps.fetch || fetch;
+  const url = new URL(request.url);
+  if (!env.WA_BRIDGE_TOKEN) return json({ error: "Pairing isn't set up (WA_BRIDGE_TOKEN)" }, 503);
+
+  if (route === "pair" && request.method === "POST") {
+    if (request.headers.get("origin") !== url.origin) return json({ error: "forbidden" }, 403);
+    const { code } = await request.json().catch(() => ({}));
+    if (!(await codeIsValid(env, code))) return json({ error: "That code didn't match. Check it on your laptop and try again." }, 400);
+    const res = json({ ok: true });
+    res.headers.append("set-cookie", await signedDeviceCookie(env, app.cookie, `/api/${which}`));
+    return res;
+  }
+
+  if (!(await deviceIsPaired(request, env, Date.now(), app.cookie))) {
+    return json({ error: `Pair these glasses to use ${app.name}`, pair: true }, 401);
+  }
+  if (!fromThisSite(request)) return json({ error: "forbidden" }, 403);
+  if (!env[app.tokenVar]) return json({ error: `${app.name} isn't connected yet (${app.tokenVar})`, setup: true }, 503);
+
+  try {
+    return which === "parcool" ? await parcool(route, url, env, fetcher) : await bonapp(route, url, request, env, fetcher);
+  } catch (e) {
+    if (e instanceof Upstream) return json({ error: e.message }, e.status);
+    return json({ error: `${app.name} can't be reached` }, 502);
+  }
+}

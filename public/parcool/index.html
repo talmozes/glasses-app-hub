@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <title>Parcool</title>
+  <link rel="manifest" href="/parcool/manifest.json">
+  <link rel="icon" type="image/png" sizes="96x96" href="/icons/parcool-96.png">
+  <link rel="stylesheet" href="/kit/glasses.css">
+  <link rel="stylesheet" href="./parcool.css">
+  <script src="/kit/nav.js"></script>
+</head>
+<body>
+  <!-- 0. Pair this device (once) -->
+  <main class="screen" id="pair-view" hidden>
+    <h1 class="title">Pair your glasses</h1>
+    <p class="quiet help">On your laptop, open <b class="ink">metappss.com/whatsapp-pair</b> (the same code as WhatsApp, Maps and Mail). Then select the box below and say or write the 10-digit code.</p>
+    <input class="input focusable" id="pair-code" type="text" inputmode="numeric" placeholder="Pinch, then say the code" autocomplete="off" data-autofocus>
+    <p class="message" id="pair-status" hidden></p>
+    <button class="focusable wide-btn" id="pair-btn">Pair</button>
+  </main>
+
+  <!-- 1. Where are you going? -->
+  <main class="screen" id="search-view">
+    <div class="row spread">
+      <div class="row brand"><span class="pin" aria-hidden="true"></span><h1 class="title">Parcool</h1></div>
+      <button class="focusable chip" id="to-hub" hidden>Apps</button>
+    </div>
+    <label class="subtitle" for="q">Where are you going?</label>
+    <input class="input big focusable" id="q" type="search" placeholder="Place name or address" autocomplete="off" data-autofocus>
+    <button class="focusable row-btn" id="near-btn"><span class="name">Near me now</span><span class="quiet">phone's location</span></button>
+    <p class="label" id="recent-label" hidden>RECENT</p>
+    <div class="list" id="recent-list"></div>
+    <p class="message small" id="search-status" hidden></p>
+  </main>
+
+  <!-- 2. Which place? -->
+  <main class="screen" id="places-view" hidden>
+    <h1 class="title">Which one?</h1>
+    <p class="quiet" id="places-sub" dir="auto"></p>
+    <div class="list" id="places-list"></div>
+    <p class="message" id="places-status" hidden></p>
+  </main>
+
+  <!-- 3. Bays near the place -->
+  <main class="screen" id="bays-view" hidden>
+    <div class="row spread baseline">
+      <h1 class="title clip" id="bays-title" dir="auto">Bays</h1>
+      <span class="quiet nowrap" id="bays-car"></span>
+    </div>
+    <div class="list" id="bays-list"></div>
+    <p class="message" id="bays-status" hidden></p>
+  </main>
+
+  <!-- 4. One bay -->
+  <main class="screen" id="bay-view" hidden>
+    <div class="row bay-head">
+      <div class="tile-v" id="b-tile"></div>
+      <div class="col">
+        <div class="bay-name" id="b-name" dir="auto"></div>
+        <div class="quiet" id="b-where" dir="auto"></div>
+        <div class="quiet" id="b-line"></div>
+      </div>
+    </div>
+    <div class="strip-box" id="b-strip" hidden>
+      <span class="quiet small" id="b-strip-day">Today</span>
+      <div class="strip" id="b-strip-bar"></div>
+      <div class="row spread small mono quiet" id="b-strip-scale"></div>
+    </div>
+    <button class="focusable nav-btn" id="nav-btn" data-autofocus>
+      <svg width="44" height="44" viewBox="0 0 44 44" aria-hidden="true"><path d="M22 4 L36 38 L22 30 L8 38 Z" fill="currentColor"/></svg>
+      <span class="col"><span class="nav-title">Navigate to this bay</span><span class="quiet">Opens Maps, driving</span></span>
+    </button>
+    <div class="pay" id="b-pay" hidden><span id="b-pay-app"></span><span class="mono" id="b-pay-code"></span></div>
+    <p class="quiet small" id="b-detail" dir="auto"></p>
+  </main>
+
+  <script src="./present.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

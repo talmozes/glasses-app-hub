@@ -6,6 +6,7 @@
 //   /api/maps-setup/*             laptop import of saved Google places (src/places.js; Access only)
 //   /api/mail/*                   Mail app: Tal's Google accounts (src/mail.js; paired devices only)
 //   /api/mail-setup/*             laptop page that connects Google accounts (src/mail.js; Access only)
+//   /api/parcool/*, /api/bonapp/*  Tal's own apps parcool.ai and bon-app.ai (src/ownapps.js; paired devices only)
 //   GET /api/apps                 app list for the hub
 //   GET /api/yt/trending          most popular embeddable videos
 //   GET /api/yt/search?q=cats     search embeddable videos
@@ -19,6 +20,7 @@ import { handleWhatsApp, handlePairing } from "./whatsapp.js";
 import { handleMaps } from "./maps.js";
 import { handleMapsSetup } from "./places.js";
 import { handleMail, handleMailSetup } from "./mail.js";
+import { handleOwnApp } from "./ownapps.js";
 
 const API = "https://www.googleapis.com/youtube/v3";
 
@@ -168,6 +170,11 @@ export default {
     }
     if (url.pathname.startsWith("/api/maps-setup/")) {
       return handleMapsSetup(request, env, url.pathname.slice("/api/maps-setup/".length));
+    }
+    for (const which of ["parcool", "bonapp"]) {
+      if (url.pathname.startsWith(`/api/${which}/`)) {
+        return handleOwnApp(request, env, which, url.pathname.slice(`/api/${which}/`.length));
+      }
     }
     if (url.pathname.startsWith("/api/maps/")) {
       return handleMaps(request, env, ctx, url.pathname.slice("/api/maps/".length));

@@ -72,3 +72,19 @@ reads them in; Microsoft has no API to accounts added to Outlook, so go to Googl
 - Reply (`POST /api/mail/reply`): to the sender only (Reply-To, else From), from the account the mail
   came to, same thread; sent as plain text + HTML with the original quoted (inline cid: images dropped); only from the glasses confirm screen. `gmail.modify` covers
   sending, so no extra scope. No new mail, forward or reply-all unless Tal asks.
+
+## Parcool and Bon App
+Tal's own apps (parcool.ai, repo talmozes/Parcool; bon-app.ai, repo talmozes/bonapp) as glasses
+screens here: `/parcool/` and `/bonapp/`, through `/api/parcool/*` and `/api/bonapp/*` (`src/ownapps.js`).
+- The Worker calls each app's own API with header `X-Glasses-Token` (Worker secrets
+  `PARCOOL_GLASSES_TOKEN`, `BONAPP_GLASSES_TOKEN` = each app's `GLASSES_TOKEN` Fly secret). The apps accept
+  it only for the few routes these screens use, as the one account in their `GLASSES_USER_EMAIL` /
+  `GLASSES_PERSON_EMAIL`. Adding a screen that needs another route means adding it to the app's list too
+  (Parcool `server/lib/glasses-access.ts`, Bon App `lib/glassesAccess.js`). Off when unset, both sides.
+- Glasses pair with the same 10-digit code (cookies `parcool_device`, `bonapp_device`).
+- Parcool: place search is `/api/maps/search`; "Navigate" opens `/maps/?to=lat,lng&name=&mode=drive`,
+  which shows that place as Maps' first screen so Back returns to Parcool. Bay tiles are a copy of
+  Parcool's `bay-presentation.ts` / `day-strip.ts` in `public/parcool/present.js`: keep them in step.
+- Bon App: shopping list (tick only, never delete) and recipes in cook mode. Method steps are split
+  like Bon App's `public/js/recipeMethod.js`.
+- Both apps have other users: changes there must be additive, and Parcool deploys by hand from Tal's Mac.
