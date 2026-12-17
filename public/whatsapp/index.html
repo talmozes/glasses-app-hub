@@ -12,6 +12,15 @@
   <script src="/kit/nav.js"></script>
 </head>
 <body>
+  <!-- 0. Pair this device (once) -->
+  <main class="screen" id="pair-view" hidden>
+    <h1 class="title">Pair your glasses</h1>
+    <p class="quiet pair-help">On your laptop, open <b class="ink">metappss.com/whatsapp-pair</b> and sign in. Then select the box below and say or write the 10-digit code.</p>
+    <input class="input focusable" id="pair-code" type="text" inputmode="numeric" placeholder="Pinch, then say the code" autocomplete="off" data-autofocus>
+    <p class="message" id="pair-status" hidden></p>
+    <button class="focusable pill wide" id="pair-btn">Pair</button>
+  </main>
+
   <!-- 1. Chats -->
   <main class="screen" id="chats-view">
     <div class="row spread">
@@ -69,9 +78,9 @@
       <span class="label">YOUR MESSAGE</span>
       <input class="input focusable" id="reply-text" type="text" placeholder="Pinch, then speak or write" autocomplete="off" dir="auto" data-autofocus>
     </label>
+    <button class="focusable pill wide" id="review-btn">Review and send</button>
     <div class="label">QUICK REPLIES</div>
     <div class="quick" id="quick"></div>
-    <button class="focusable pill wide" id="review-btn">Review and send</button>
   </main>
 
   <!-- 5. Confirm -->
