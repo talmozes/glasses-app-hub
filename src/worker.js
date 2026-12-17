@@ -18,6 +18,16 @@ function iso8601ToSeconds(d) {
   return days * 86400 + h * 3600 + min * 60 + s;
 }
 
+// search.list returns HTML-escaped titles ("&#39;", "&amp;"); undo that.
+function unescapeHtml(text) {
+  return String(text || "")
+    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(Number(n)))
+    .replace(/&quot;/g, '"')
+    .replace(/&lt;/g, "<")
+    .replace(/&gt;/g, ">")
+    .replace(/&amp;/g, "&");
+}
+
 function thumb(snippet) {
   const t = snippet.thumbnails || {};
   return (t.medium || t.high || t.default || {}).url || "";
@@ -68,8 +78,8 @@ async function search(env, q) {
     .filter((i) => i.id.videoId)
     .map((i) => ({
       id: i.id.videoId,
-      title: i.snippet.title,
-      channel: i.snippet.channelTitle,
+      title: unescapeHtml(i.snippet.title),
+      channel: unescapeHtml(i.snippet.channelTitle),
       thumb: thumb(i.snippet),
       duration: dur[i.id.videoId] || 0,
     }));
