@@ -76,8 +76,9 @@
 .g-foot { position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 0 0 18px; border-radius: 22px; background: rgba(0, 0, 0, 0.88); border: 2px solid #1f2b30; }
 .eta { font-size: 22px; }
 .eta b { font-weight: 700; }
-#g-map-btn { min-height: 88px; padding: 0 26px; display: flex; align-items: center; background: #000; }
-#guide-view.drive #g-map-btn { display: none; }
+#g-map-btn, #g-voice-btn { min-height: 88px; padding: 0 22px; display: flex; align-items: center; background: #000; }
+#g-voice-btn.on { color: var(--go); }
+#guide-view.drive #g-map-btn, #guide-view.drive #g-voice-btn { display: none; }
 #guide-view.drive .g-foot { padding: 22px 18px; justify-content: center; }
 #guide-view.arrived .arrow { color: var(--go); }
 
