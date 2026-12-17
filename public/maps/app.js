@@ -631,15 +631,120 @@
       arrived: false,
       rerouting: false,
       reroutedAt: 0,
+      spoken: new Set(),
     };
   }
+  // ---------- voice ----------
+  // Spoken cues are our own short phrases from the turn type and distance (no street names or
+  // other Google text is read out). Falls back to a chime when the browser can't speak.
+  let voiceOn = localStorage.getItem("maps.voice") !== "off";
+  let audioCtx = null;
+  function chime(times = 2) {
+    try {
+      audioCtx = audioCtx || new (window.AudioContext || window.webkitAudioContext)();
+      for (let k = 0; k < times; k++) {
+        const o = audioCtx.createOscillator(), gn = audioCtx.createGain();
+        const t0 = audioCtx.currentTime + k * 0.22;
+        o.frequency.value = k % 2 ? 1046 : 784;
+        gn.gain.setValueAtTime(0.0001, t0);
+        gn.gain.exponentialRampToValueAtTime(0.4, t0 + 0.02);
+        gn.gain.exponentialRampToValueAtTime(0.0001, t0 + 0.18);
+        o.connect(gn).connect(audioCtx.destination);
+        o.start(t0); o.stop(t0 + 0.2);
+      }
+    } catch {}
+  }
+  function say(text, force) {
+    if (!voiceOn && !force) return;
+    const synth = window.speechSynthesis;
+    if (!synth || typeof window.SpeechSynthesisUtterance !== "function") { chime(); return; }
+    try {
+      synth.cancel();
+      const u = new SpeechSynthesisUtterance(text);
+      u.lang = "en-US";
+      u.rate = 1;
+      u.onerror = () => chime();
+      synth.speak(u);
+    } catch { chime(); }
+  }
+  function spokenDistance(m) {
+    if (m >= 1000) return `${(Math.round(m / 100) / 10).toString()} kilometers`;
+    const r = m < 100 ? Math.max(10, Math.round(m / 10) * 10) : Math.round(m / 50) * 50;
+    return `${r} meters`;
+  }
+  function turnPhrase(m) {
+    m = m || "";
+    if (/UTURN/.test(m)) return "make a U-turn";
+    if (/ROUNDABOUT/.test(m)) return "enter the roundabout";
+    if (/FERRY/.test(m)) return "take the ferry";
+    if (/MERGE/.test(m)) return "merge";
+    if (/RAMP_LEFT/.test(m)) return "take the ramp on the left";
+    if (/RAMP_RIGHT/.test(m)) return "take the ramp on the right";
+    if (/FORK_LEFT|KEEP_LEFT/.test(m)) return "keep left";
+    if (/FORK_RIGHT|KEEP_RIGHT/.test(m)) return "keep right";
+    if (/SHARP_LEFT/.test(m)) return "turn sharp left";
+    if (/SHARP_RIGHT/.test(m)) return "turn sharp right";
+    if (/SLIGHT_LEFT/.test(m)) return "bear left";
+    if (/SLIGHT_RIGHT/.test(m)) return "bear right";
+    if (/LEFT/.test(m)) return "turn left";
+    if (/RIGHT/.test(m)) return "turn right";
+    return "";
+  }
+  const cap = (t) => t.charAt(0).toUpperCase() + t.slice(1);
+  // Each cue is said once per step: early (when the step starts, if far), near, and now.
+  function cue(key, text) {
+    if (!guide || guide.spoken.has(key)) return;
+    guide.spoken.add(key);
+    say(text);
+  }
+  function voiceCues(here, cur, next, toEnd) {
+    const g = guide;
+    const near = mode === "drive" ? 400 : mode === "bike" ? 120 : 60;
+    const now = mode === "drive" ? 80 : mode === "bike" ? 30 : 15;
+    if (cur.transit) {
+      const t = cur.transit;
+      const left = Math.max(1, Math.round(t.stops * Math.min(1, toEnd / Math.max(1, cur.meters))));
+      if (left <= 1) cue(`${g.i}:stop`, "Your stop is next. Get ready to get off.");
+      return;
+    }
+    if (next && next.transit) {
+      if (toEnd > 150) cue(`${g.i}:far`, `In ${spokenDistance(toEnd)}, you reach the stop.`);
+      if (toEnd <= near * 1.5) cue(`${g.i}:near`, `In ${spokenDistance(toEnd)}, you reach the stop.`);
+      if (toEnd <= now * 2) cue(`${g.i}:now`, "You are at the stop.");
+      return;
+    }
+    if (!next) {
+      if (toEnd <= near * 2) cue(`${g.i}:near`, `Your destination is in ${spokenDistance(toEnd)}.`);
+      return;
+    }
+    const phrase = turnPhrase(next.maneuver);
+    if (!phrase) return;
+    if (toEnd > near * 2) cue(`${g.i}:far`, `In ${spokenDistance(toEnd)}, ${phrase}.`);
+    if (toEnd <= near && toEnd > now) cue(`${g.i}:near`, `In ${spokenDistance(toEnd)}, ${phrase}.`);
+    if (toEnd <= now) cue(`${g.i}:now`, `${cap(phrase)} now.`);
+  }
+  function renderVoiceBtn() {
+    $("g-voice-btn").textContent = voiceOn ? "Voice on" : "Voice off";
+    $("g-voice-btn").classList.toggle("on", voiceOn);
+  }
+  $("g-voice-btn").addEventListener("click", () => {
+    voiceOn = !voiceOn;
+    localStorage.setItem("maps.voice", voiceOn ? "on" : "off");
+    renderVoiceBtn();
+    if (voiceOn) say("Voice on");
+    else if (window.speechSynthesis) window.speechSynthesis.cancel();
+  });
+
   function startGuide() {
     buildGuide(routes[mode]);
+    renderVoiceBtn();
+    say("Starting route.");   // inside the pinch, so the glasses allow sound afterwards
     $("guide-view").classList.toggle("drive", mode === "drive");
     $("guide-view").classList.remove("arrived");
-    $("g-drive-note").hidden = mode !== "drive";
+    $("g-map").removeAttribute("src");
     open("guide-view");
     if (mode !== "drive") Glasses.focus($("g-map-btn"));
+    else document.activeElement && document.activeElement.blur();
     onGuideFix();
   }
   function stopGuide() { guide = null; }
@@ -648,6 +753,7 @@
     if (guide.rerouting || Date.now() - guide.reroutedAt < 30_000) return;
     guide.rerouting = true;
     $("g-then").textContent = "Off route, finding a new way…";
+    say("Off route. Finding a new way.");
     try {
       const data = await api(`route?from=${ll(from)}&to=${ll(place)}&mode=${mode}`);
       if (!guide || !data.route) return;
@@ -705,18 +811,20 @@
     const arrowEl = $("g-arrow");
     arrowEl.textContent = "";
     if (g.arrived) {
+      if (!g.spoken.has("arrived")) { g.spoken.add("arrived"); say("You have arrived."); }
       view.classList.add("arrived");
       arrowEl.innerHTML = arrowSvg("arrive");
       $("g-dist").textContent = "Arrived";
       $("g-instr").textContent = place.name;
       $("g-then").textContent = "";
-      $("g-eta").textContent = "";
+      $("g-eta").textContent = "You're there";
       return;
     }
     const cur = s[g.i];
     const next = s[g.i + 1];
     const curEnd = cur.end ? { lat: cur.end.latitude, lng: cur.end.longitude } : place;
     const toEnd = dist(here, curEnd);
+    voiceCues(here, cur, next, next ? toEnd : dist(here, place));
 
     if (cur.transit) {
       // On the bus / train.
@@ -763,15 +871,33 @@
     const q = document.createElement("span"); q.className = "quiet"; q.textContent = ` · ${meters(left)} · ${clock(new Date(Date.now() + secs * 1000))}`;
     $("g-eta").append(b, q);
 
-    // Map strip: refresh when we've moved 30 m or the step changed, at most every 10 s.
-    if (mode !== "drive") {
-      const lm = g.lastMap;
-      if (!lm || (lm.i !== g.i || dist(lm.pos, here) > 30) && Date.now() - lm.at > 10_000) {
-        g.lastMap = { pos: here, i: g.i, at: Date.now() };
-        $("g-map").src = `/api/maps/map?w=544&h=200&center=${ll(here)}&zoom=17&path=${encodeURIComponent(g.route.polyline)}&to=${ll(place)}`;
-      }
-      renderArrowHeading();
+    // Map around you: refresh when we've moved 25 m (driving: 150 m) or the step changed,
+    // at most every 8 s. Each refresh is one Maps Static call.
+    const lm = g.lastMap;
+    const moveBy = mode === "drive" ? 150 : 25;
+    const moved = lm ? dist(lm.pos, here) : 0;
+    if (!lm || (lm.i !== g.i || moved > moveBy) && (Date.now() - lm.at > 8_000 || moved > 4 * moveBy)) {
+      g.lastMap = { pos: here, i: g.i, at: Date.now() };
+      const zoom = mode === "drive" ? 16 : 17;
+      $("g-map").src = `/api/maps/map?w=600&h=600&center=${ll(here)}&zoom=${zoom}&path=${encodeURIComponent(g.route.polyline)}&to=${ll(place)}`;
+      // The map is centred on where you were when it was drawn; keep the marker on you.
     }
+    placeMe(here);
+    renderArrowHeading();
+  }
+  // Pixel offset of `here` from the map's centre at the map's zoom (Web Mercator).
+  function placeMe(here) {
+    const lm = guide && guide.lastMap;
+    const me = $("g-me");
+    if (!lm) return;
+    const zoom = mode === "drive" ? 16 : 17;
+    const scale = 256 * 2 ** zoom;
+    const x = (p) => ((p.lng + 180) / 360) * scale;
+    const y = (p) => { const s = Math.sin(rad(p.lat)); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * scale; };
+    const dx = Math.max(-280, Math.min(280, x(here) - x(lm.pos)));
+    const dy = Math.max(-280, Math.min(280, y(here) - y(lm.pos)));
+    me.style.left = `${300 + dx}px`;
+    me.style.top = `${300 + dy}px`;
   }
   function renderArrowHeading() {
     const me = $("g-me");
