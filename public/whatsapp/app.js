@@ -3,7 +3,7 @@
 // WA Bridge. Every send goes through a confirm screen.
 (function () {
   const $ = (id) => document.getElementById(id);
-  const views = ["chats-view", "chat-view", "media-view", "reply-view", "confirm-view"];
+  const views = ["pair-view", "chats-view", "chat-view", "media-view", "reply-view", "confirm-view"];
   const QUICK = ["On my way", "Call you soon", "👍", "In a meeting"];
   const COLORS = [["#1f4d3a", "#7dffb8"], ["#2a3550", "#a9c2ff"], ["#4a2f1f", "#ffc59a"], ["#3a2050", "#e0b0ff"], ["#1d3d4a", "#8fe8ff"]];
 
@@ -24,14 +24,16 @@
       throw Object.assign(new Error("offline"), { kind: "offline" });
     }
     // An expired Cloudflare Access session answers with a redirect to the sign-in page.
-    if (res.type === "opaqueredirect" || res.status === 401) throw Object.assign(new Error("signin"), { kind: "signin" });
+    if (res.type === "opaqueredirect") throw Object.assign(new Error("signin"), { kind: "signin" });
     const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && data.pair) { showPairing(); throw Object.assign(new Error("pair"), { kind: "pair" }); }
     if (!res.ok) throw Object.assign(new Error(data.error || `HTTP ${res.status}`), { kind: "http", status: res.status });
     return data;
   }
 
   function errorText(e) {
     if (e.kind === "signin") return "Signed out. Pinch to sign in again.";
+    if (e.kind === "pair") return "";
     if (e.kind === "offline") return "No connection. Pinch to try again.";
     return `${e.message}. Pinch to try again.`;
   }
@@ -110,6 +112,41 @@
     if (el) Glasses.focus(el); else Glasses.focusFirst();
   }
 
+
+  // ---------- 0. pairing (once per device) ----------
+  // The glasses can't open Cloudflare's sign-in page (another domain), so a code shown on the
+  // laptop pairs them instead. The Worker then sets a device cookie for 180 days.
+  function showPairing() {
+    if (current === "pair-view") return;
+    history.replaceState({ view: "chats-view" }, "");
+    show("pair-view");
+    $("pair-status").hidden = true;
+    Glasses.focus($("pair-code"));
+  }
+
+  let pairing = false;
+  async function tryPair() {
+    const text = $("pair-code").value;
+    if (!text.trim() || pairing) return;
+    pairing = true;
+    $("pair-status").hidden = false;
+    $("pair-status").textContent = "Checking…";
+    try {
+      await api("pair", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: text }) });
+      $("pair-code").value = "";
+      show("chats-view");
+      loadChats(false);
+    } catch (e) {
+      $("pair-status").textContent = e.kind === "http" ? e.message : errorText(e);
+      Glasses.focus($("pair-code"));
+    } finally {
+      pairing = false;
+    }
+  }
+  $("pair-code").addEventListener("change", tryPair);
+  $("pair-code").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); tryPair(); } });
+  $("pair-btn").addEventListener("click", tryPair);
+
   // ---------- 1. chats ----------
   function statusLine(id, text, onClick) {
     const p = $(id);
@@ -125,6 +162,7 @@
       const data = await api("chats");
       renderChats(data.chats || [], data.connected);
     } catch (e) {
+      if (e.kind === "pair") return;
       if (quiet && $("chat-list").children.length) return;
       $("chat-list").innerHTML = "";
       statusLine("chats-status", errorText(e), () => (e.kind === "signin" ? location.reload() : loadChats()));
@@ -193,7 +231,7 @@
       renderMessages({ keepFocus: quiet || before, scrollToEnd: !quiet && !before });
       if (before && !got.length) $("older-btn").textContent = "No older";
     } catch (e) {
-      if (quiet) return;
+      if (quiet || e.kind === "pair") return;
       $("messages").innerHTML = "";
       const p = document.createElement("p");
       p.className = "message focusable";

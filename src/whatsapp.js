@@ -4,12 +4,18 @@
 //   GET  /api/whatsapp/chats/<chatId>/messages?before=<unix seconds>
 //   GET  /api/whatsapp/media/<messageId>
 //   POST /api/whatsapp/send   {chatId, text, clientId}
+//   POST /api/whatsapp/pair   {code}         glasses: trade a pairing code for a device cookie
+//   GET  /api/whatsapp-pair/code             laptop: show the current pairing code (Access only)
 //
-// Private messages on a public domain, so two locks:
-// 1. Cloudflare Access must protect metappss.com/whatsapp and metappss.com/api/whatsapp.
-//    Every request here must carry a valid Access token for this app (checked below), so the
-//    workers.dev address or a missing Access policy fails closed instead of leaking messages.
-// 2. The bridge token (WA_BRIDGE_TOKEN) stays in the Worker; the browser never sees it.
+// Private messages on a public domain. The glasses can't sign in to Cloudflare Access: its
+// login lives on <team>.cloudflareaccess.com and the glasses won't leave this site. So:
+// - Cloudflare Access protects only the laptop pairing page (/whatsapp-pair and
+//   /api/whatsapp-pair). Signed in there, Tal sees a 10-digit code that changes every 5 minutes.
+// - He types or speaks it once on the glasses; the Worker checks it and sets a signed,
+//   HttpOnly device cookie (180 days). Every /api/whatsapp call needs that cookie or a valid
+//   Access token, and fails closed otherwise.
+// - The bridge token (WA_BRIDGE_TOKEN) stays in the Worker; the browser never sees it. It also
+//   keys the codes and cookies, so changing it signs every device out.
 //
 // Settings (Cloudflare > Workers > glasses-app-hub > Settings > Variables and Secrets):
 //   WA_BRIDGE_TOKEN   secret, same value as the bridge's GLASSES_TOKEN Fly secret
@@ -71,6 +77,83 @@ export async function verifyAccess(request, env, keysFor = accessKeys) {
   return payload.email || payload.sub || "signed-in";
 }
 
+
+// ---------- pairing codes and device cookies ----------
+const enc = new TextEncoder();
+const CODE_WINDOW = 300;                 // seconds a code is shown for
+const DEVICE_DAYS = 180;
+const COOKIE = "wa_device";
+
+async function hmacHex(secret, message) {
+  const key = await crypto.subtle.importKey("raw", enc.encode(secret), { name: "HMAC", hash: "SHA-256" }, false, ["sign"]);
+  const sig = new Uint8Array(await crypto.subtle.sign("HMAC", key, enc.encode(message)));
+  return Array.from(sig, (b) => b.toString(16).padStart(2, "0")).join("");
+}
+
+function sameString(a, b) {
+  if (typeof a !== "string" || typeof b !== "string" || a.length !== b.length) return false;
+  let diff = 0;
+  for (let i = 0; i < a.length; i++) diff |= a.charCodeAt(i) ^ b.charCodeAt(i);
+  return diff === 0;
+}
+
+// 10 digits from an HMAC of the 5-minute window: 10^10 possibilities, valid for at most 10 minutes.
+export async function pairingCode(env, now = Date.now()) {
+  const window = Math.floor(now / 1000 / CODE_WINDOW);
+  const hex = await hmacHex(env.WA_BRIDGE_TOKEN, `pair:${window}`);
+  const n = BigInt(`0x${hex.slice(0, 16)}`) % 10_000_000_000n;
+  return { code: n.toString().padStart(10, "0"), expiresIn: (window + 1) * CODE_WINDOW - Math.floor(now / 1000) };
+}
+
+// The glasses composer may write digits, spaced or dashed digits, or spoken number words.
+const WORDS = { zero: 0, oh: 0, o: 0, one: 1, two: 2, to: 2, too: 2, three: 3, four: 4, for: 4, five: 5, six: 6, seven: 7, eight: 8, ate: 8, nine: 9 };
+export function digitsFrom(text) {
+  return String(text || "").toLowerCase().split(/[^a-z0-9]+/).map((w) => (w in WORDS ? String(WORDS[w]) : w.replace(/\D/g, ""))).join("");
+}
+
+export async function codeIsValid(env, text, now = Date.now()) {
+  const digits = digitsFrom(text);
+  if (digits.length !== 10) return false;
+  const current = await pairingCode(env, now);
+  const previous = await pairingCode(env, now - CODE_WINDOW * 1000);
+  return sameString(digits, current.code) || sameString(digits, previous.code);
+}
+
+export async function deviceCookie(env, now = Date.now()) {
+  const exp = Math.floor(now / 1000) + DEVICE_DAYS * 86400;
+  const value = `${exp}.${await hmacHex(env.WA_BRIDGE_TOKEN, `device:${exp}`)}`;
+  return `${COOKIE}=${value}; Max-Age=${DEVICE_DAYS * 86400}; Path=/api/whatsapp; HttpOnly; Secure; SameSite=Strict`;
+}
+
+export async function deviceIsPaired(request, env, now = Date.now()) {
+  const m = (request.headers.get("cookie") || "").match(new RegExp(`(?:^|;\\s*)${COOKIE}=(\\d+)\\.([0-9a-f]{64})`));
+  if (!m) return false;
+  if (Number(m[1]) < now / 1000) return false;
+  return sameString(m[2], await hmacHex(env.WA_BRIDGE_TOKEN, `device:${m[1]}`));
+}
+
+// Wrong codes are slowed down per address (best effort: per Worker instance).
+const misses = new Map();
+function tooManyMisses(ip, now = Date.now()) {
+  const list = (misses.get(ip) || []).filter((t) => now - t < 10 * 60_000);
+  misses.set(ip, list);
+  return list.length >= 10;
+}
+function recordMiss(ip, now = Date.now()) {
+  if (misses.size > 5000) misses.clear();
+  misses.set(ip, [...(misses.get(ip) || []), now]);
+}
+
+export async function handlePairing(request, env, route, deps = {}) {
+  if (!env.WA_BRIDGE_TOKEN) return json({ error: "WhatsApp isn't set up yet (WA_BRIDGE_TOKEN)" }, 503);
+  if (route === "code" && request.method === "GET") {
+    const who = await (deps.verify || verifyAccess)(request, env);
+    if (!who) return json({ error: "Sign-in required" }, 401);
+    return json({ ...(await pairingCode(env)), email: who });
+  }
+  return json({ error: "not found" }, 404);
+}
+
 async function bridge(env, path, init = {}) {
   const base = (env.WA_BRIDGE_URL || DEFAULT_BRIDGE).replace(/\/$/, "");
   const headers = new Headers(init.headers || {});
@@ -80,10 +163,25 @@ async function bridge(env, path, init = {}) {
 
 export async function handleWhatsApp(request, env, route, deps = {}) {
   if (!env.WA_BRIDGE_TOKEN) return json({ error: "WhatsApp isn't set up yet (WA_BRIDGE_TOKEN)" }, 503);
-  const who = await (deps.verify || verifyAccess)(request, env);
-  if (!who) return json({ error: "Sign-in required" }, 401);
-
   const url = new URL(request.url);
+
+  if (route === "pair" && request.method === "POST") {
+    if (request.headers.get("origin") !== url.origin) return json({ error: "forbidden" }, 403);
+    const ip = request.headers.get("cf-connecting-ip") || "local";
+    if (tooManyMisses(ip)) return json({ error: "Too many wrong codes, wait 10 minutes" }, 429);
+    const { code } = await request.json().catch(() => ({}));
+    if (!(await codeIsValid(env, code))) {
+      recordMiss(ip);
+      return json({ error: "That code didn't match. Check it on your laptop and try again." }, 400);
+    }
+    const res = json({ ok: true });
+    res.headers.append("set-cookie", await deviceCookie(env));
+    return res;
+  }
+
+  const paired = (await deviceIsPaired(request, env)) || (await (deps.verify || verifyAccess)(request, env));
+  if (!paired) return json({ error: "This device isn't paired yet", pair: true }, 401);
+
   let upstream;
   try {
     if (request.method === "GET" && route === "chats") {

@@ -30,8 +30,12 @@ Official IFrame player and Data API v3 only. No stream extraction or ad blocking
 
 ## WhatsApp
 `/whatsapp/` reads Tal's WA Bridge (repo talmozes/whatsapp-mcp, Fly app talmozes-bonapp-whatsapp)
-through `/api/whatsapp/*` (`src/whatsapp.js`) → the bridge's `/api/glasses` routes. Private data:
-the Worker requires a valid Cloudflare Access token (`CF_ACCESS_TEAM`, `CF_ACCESS_AUD`) and holds
-`WA_BRIDGE_TOKEN` (= the bridge's `GLASSES_TOKEN`); it fails closed when any is missing. Every send
-goes through the confirm screen. Other apps use the bridge all the time: bridge changes must be
-additive, and a bridge deploy restarts its WhatsApp link, so ask Tal before deploying it.
+through `/api/whatsapp/*` (`src/whatsapp.js`) → the bridge's `/api/glasses` routes. The Worker
+holds `WA_BRIDGE_TOKEN` (= the bridge's `GLASSES_TOKEN`) and fails closed without it.
+- The glasses can't use Cloudflare Access: its sign-in is on another domain and the glasses
+  web app bounces back instead of going there. Never put an Access (or any off-site) login in
+  front of a glasses app. Instead the glasses pair once: Access protects only the laptop page
+  `/whatsapp-pair/` (+ `/api/whatsapp-pair/`), which shows a 10-digit code; typed or spoken on the
+  glasses, it gets a signed HttpOnly device cookie (180 days, keyed by `WA_BRIDGE_TOKEN`).
+- Every send goes through the confirm screen. Other apps use the bridge all the time: bridge
+  changes must be additive, and a bridge deploy restarts its WhatsApp link, so ask Tal first.
