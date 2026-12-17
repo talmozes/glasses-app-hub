@@ -3,6 +3,8 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   let pending = null;   // { home, work, lists } ready to save
+  let lastReport = [];
+  let otherFiles = [];
 
   async function api(path, body) {
     const res = await fetch(`/api/maps-setup/${path}`, body === undefined ? {} : {
@@ -37,11 +39,12 @@
       const local = v.getUint32(p + 42, true);
       const name = dec.decode(new Uint8Array(buf, p + 46, nameLen));
       p += 46 + nameLen + extraLen + commentLen;
-      if (!/\.(csv|json)$/i.test(name)) continue;
+      if (!/\.(csv|json)$/i.test(name)) { if (!name.endsWith("/")) otherFiles.push(name); continue; }
       const start = local + 30 + v.getUint16(local + 26, true) + v.getUint16(local + 28, true);
       const raw = new Uint8Array(buf, start, size);
       const data = method === 0 ? raw : method === 8 ? await inflate(raw) : null;
       if (data) out.push({ name, text: dec.decode(data) });
+      else otherFiles.push(`${name} (compression ${method}, not read)`);
     }
     return out;
   }
@@ -69,14 +72,27 @@
     if (row.some((x) => x.trim())) rows.push(row);
     return rows;
   }
+  // A saved list as CSV. Column names may be in another language, so the link column is the
+  // one holding Google Maps links, and the name column is "Title"/"Name" or else the first one.
+  const MAPS_LINK = /(google\.[a-z.]+\/maps|maps\.google\.|goo\.gl\/maps|maps\.app\.goo\.gl|[?&]cid=\d)/i;
   function savedList(file) {
     const rows = parseCsv(file.text.replace(/^\uFEFF/, ""));
-    const head = (rows.shift() || []).map((h) => h.trim().toLowerCase());
-    const col = (n) => head.indexOf(n);
-    const ti = col("title"), ni = col("note"), ui = col("url");
-    if (ti < 0 || ui < 0) return null;
+    if (rows.length < 2) return null;
+    const head = rows.shift().map((h) => h.trim().toLowerCase());
+    let ui = head.findIndex((h) => /^(url|link)$/.test(h));
+    if (ui < 0) {
+      let best = 0;
+      head.forEach((_, c) => {
+        const hits = rows.filter((r) => MAPS_LINK.test(r[c] || "")).length;
+        if (hits > best) { best = hits; ui = c; }
+      });
+    }
+    if (ui < 0) return null;
+    let ti = head.findIndex((h) => /^(title|name)$/.test(h));
+    if (ti < 0) ti = ui === 0 ? 1 : 0;
+    const ni = head.findIndex((h) => /^(note|notes)$/.test(h));
     const items = rows.map((r) => ({ title: (r[ti] || "").trim(), note: ni >= 0 ? (r[ni] || "").trim() : "", url: (r[ui] || "").trim() }))
-      .filter((it) => it.title || it.url);
+      .filter((it) => it.title || MAPS_LINK.test(it.url));
     const base = file.name.split("/").pop().replace(/\.csv$/i, "");
     return { name: base, items };
   }
@@ -92,6 +108,7 @@
     const c = (f.geometry && f.geometry.coordinates) || [];
     const lng = Number(c[0]), lat = Number(c[1]);
     const place = { name: loc.name || pr.name || pr.Title || loc.address || pr.address || "Place", address: loc.address || pr.address || "" };
+    Object.defineProperty(place, "rawName", { value: String(pr.name || "").trim(), enumerable: false });
     if (lat || lng) { place.lat = lat; place.lng = lng; }
     else place.url = pr.google_maps_url || "";
     return place;
@@ -107,6 +124,7 @@
     $("save").hidden = true;
     $("progress").value = 0;
     let files = [];
+    otherFiles = [];
     try {
       for (const f of fileList) {
         if (/\.zip$/i.test(f.name)) files = files.concat(await unzip(await f.arrayBuffer()));
@@ -116,27 +134,40 @@
 
     let home = null, work = null;
     const lists = [];
+    const report = [];   // file name -> what was done with it (names only, shown on the page)
     for (const f of files) {
       const base = f.name.split("/").pop();
-      if (/\.csv$/i.test(base) && /(^|\/)Saved\//.test(f.name) || /\.csv$/i.test(f.name) && !f.name.includes("/")) {
+      if (/\.csv$/i.test(base)) {
         const l = savedList(f);
-        if (l && l.items.length) lists.push(l);
-      } else if (/^Labeled places\.json$/i.test(base)) {
-        for (const ft of geoFeatures(f)) {
-          const p = featurePlace(ft);
-          if (/^home$/i.test(p.name)) home = { ...p, name: p.address || "Home" };
-          if (/^work$/i.test(p.name)) work = { ...p, name: p.address || "Work" };
-        }
-      } else if (/^Saved Places\.json$/i.test(base)) {
-        const items = geoFeatures(f).map(featurePlace);
-        if (items.length) lists.unshift({ name: "Starred", items: items.map((p) => (p.lat !== undefined ? { ready: p } : { title: p.name, url: p.url, note: p.address })) });
+        if (l && l.items.length) { lists.push(l); report.push(`${f.name}: list, ${l.items.length} places`); }
+        else report.push(`${f.name}: skipped (no Google Maps links)`);
+        continue;
       }
+      const feats = geoFeatures(f);
+      if (!feats.length) { report.push(`${f.name}: skipped`); continue; }
+      const places = feats.map(featurePlace);
+      const labeled = places.filter((p) => /^(home|work)$/i.test(p.rawName));
+      if (labeled.length) {
+        for (const p of labeled) {
+          const named = { ...p, name: p.address || p.rawName };
+          if (/^home$/i.test(p.rawName)) home = named; else work = named;
+        }
+        report.push(`${f.name}: ${labeled.map((p) => p.rawName).join(" and ")}`);
+        continue;
+      }
+      if (/review/i.test(base)) { report.push(`${f.name}: skipped (reviews)`); continue; }
+      const name = /^saved places\.json$/i.test(base) ? "Starred" : base.replace(/\.json$/i, "");
+      lists.unshift({ name, items: places.map((p) => (p.lat !== undefined ? { ready: p } : { title: p.name, url: p.url, note: p.address })) });
+      report.push(`${f.name}: ${name}, ${places.length} places`);
     }
+    lastReport = report.concat(otherFiles.slice(0, 20).map((n) => `${n}: not used`));
     if (lists.some((l) => l.name === "Starred" && l.items.some((it) => it.ready))) {
       for (let i = lists.length - 1; i >= 0; i--) if (/^starred places$/i.test(lists[i].name)) lists.splice(i, 1);
     }
     if (!lists.length && !home && !work) {
-      return fail("No saved places found. Check the export has “Saved” and “Maps (your places)”.");
+      fail(`No saved places found in ${files.length} file${files.length === 1 ? "" : "s"}. Please send Claude the list below (file names only).`);
+      showReport(files.length ? lastReport : ["The zip has no .csv or .json files"]);
+      return;
     }
 
     // Find the places that have no position yet, 40 at a time.
@@ -181,7 +212,23 @@
       li.textContent = `Not found: ${missing.slice(0, 15).join(", ")}${missing.length > 15 ? "…" : ""}`;
       ul.append(li);
     }
-    $("save").hidden = false;
+    showReport(lastReport);
+    $("save").hidden = !pending.lists.length && !home && !work;
+  }
+  function showReport(lines) {
+    const li = document.createElement("li");
+    li.className = "quiet";
+    const det = document.createElement("details");
+    const sum = document.createElement("summary");
+    sum.textContent = `Files read (${lines.length})`;
+    det.append(sum);
+    for (const line of lines.slice(0, 60)) {
+      const d = document.createElement("div");
+      d.textContent = line;
+      det.append(d);
+    }
+    li.append(det);
+    $("summary").append(li);
   }
   function fail(msg) {
     $("status-title").textContent = "Couldn't read it";
