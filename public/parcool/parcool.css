@@ -1,0 +1,60 @@
+:root { --go: #5cf09a; --go-bg: #0f3d22; --pay: #ffc85c; --pay-bg: #3d2e0a; --stop: #ff9a8a; --stop-bg: #3d1512; --check: #8cc8ff; --check-bg: #1a2a3d; }
+.ink { color: var(--ink); }
+.small { font-size: 17px; }
+.mono { font-family: "Courier Prime", "Courier New", monospace; font-weight: 700; }
+.nowrap { white-space: nowrap; }
+.clip { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.col { display: flex; flex-direction: column; gap: 3px; min-width: 0; }
+.baseline { align-items: baseline; }
+.brand { gap: 12px; }
+.pin { width: 34px; height: 34px; border-radius: 50% 50% 50% 4px; background: #3ddc84; transform: rotate(-45deg); }
+.help { font-size: 20px; line-height: 1.45; margin: 0; }
+.label { margin: 0; font-size: 16px; font-weight: 700; letter-spacing: 0.06em; color: var(--quiet); }
+.message { margin: auto 0; text-align: center; color: var(--quiet); font-size: 20px; line-height: 1.4; }
+.message.small { margin: 0; font-size: 18px; }
+#pair-view .message { margin: 0; }
+.input.big { height: 88px; font-size: 26px; }
+.chip { height: 56px; padding: 0 20px; border-radius: 999px; font-size: 19px; font-weight: 700; display: inline-flex; align-items: center; }
+.wide-btn { height: 80px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; flex: none; }
+.row-btn { min-height: 84px; padding: 0 22px; display: flex; justify-content: space-between; align-items: center; gap: 12px; flex: none; }
+.row-btn .name { font-size: 23px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.row-btn .quiet { white-space: nowrap; }
+
+/* Lists scroll inside their box; the page never scrolls. */
+.list { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 10px; padding: 4px; }
+.list::-webkit-scrollbar { display: none; }
+.place { min-height: 88px; padding: 12px 22px; display: flex; flex-direction: column; justify-content: center; gap: 3px; flex: none; }
+.place .name { font-size: 24px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.place .quiet { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+.bay { padding: 10px 14px; display: flex; gap: 14px; align-items: center; flex: none; min-height: 88px; }
+.bay .col .name { font-size: 21px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.bay .col .quiet { font-size: 16px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.group { margin: 6px 0 0; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; color: var(--quiet); flex: none; }
+
+/* The verdict tile, Parcool's four tones. */
+.tile-v { width: 112px; flex: none; border-radius: 14px; padding: 8px 6px; text-align: center; display: flex; flex-direction: column; justify-content: center; min-height: 64px; }
+.tile-v .k { font-size: 13px; font-weight: 800; letter-spacing: 0.03em; }
+.tile-v .v { font-family: "Courier Prime", "Courier New", monospace; font-weight: 700; font-size: 26px; line-height: 1.1; }
+.tone-go { background: var(--go-bg); color: var(--go); }
+.tone-pay { background: var(--pay-bg); color: var(--pay); }
+.tone-stop { background: var(--stop-bg); color: var(--stop); }
+.tone-check, .tone-info { background: var(--check-bg); color: var(--check); }
+.bay.dim { opacity: 0.7; }
+
+.bay-head { gap: 16px; align-items: center; }
+.bay-head .tile-v { width: 150px; min-height: 96px; }
+.bay-head .tile-v .k { font-size: 15px; }
+.bay-head .tile-v .v { font-size: 36px; }
+.bay-name { font-size: 25px; font-weight: 800; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }
+.bay-head .quiet { font-size: 17px; }
+.strip-box { display: flex; flex-direction: column; gap: 5px; }
+.strip { position: relative; height: 20px; border-radius: 8px; background: #1f7a45; overflow: hidden; }
+.strip .seg { position: absolute; top: 0; bottom: 0; background: #8a6a1c; }
+.strip .now { position: absolute; top: -2px; bottom: -2px; width: 3px; background: var(--ink); }
+.nav-btn { min-height: 100px; padding: 0 22px; display: flex; align-items: center; gap: 18px; flex: none; color: var(--accent); }
+.nav-btn .nav-title { font-size: 27px; font-weight: 800; color: var(--ink); }
+.nav-btn .quiet { font-size: 17px; }
+.pay { display: flex; justify-content: space-between; align-items: center; border: 2px solid var(--line); border-radius: var(--radius); padding: 14px 22px; font-size: 21px; font-weight: 700; flex: none; }
+.pay .mono { font-size: 24px; }
+#b-detail { margin: 0; overflow: hidden; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; }

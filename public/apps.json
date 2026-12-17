@@ -2,5 +2,7 @@
   {"name": "YouTube", "path": "/youtube/", "icon": "▶", "kind": "API adapter"},
   {"name": "WhatsApp", "path": "/whatsapp/", "icon": "✉", "kind": "Messages"},
   {"name": "Maps", "path": "/maps/", "icon": "➤", "kind": "Navigation"},
-  {"name": "Mail", "path": "/mail/", "icon": "@", "kind": "All inboxes"}
+  {"name": "Mail", "path": "/mail/", "icon": "@", "kind": "All inboxes"},
+  {"name": "Parcool", "path": "/parcool/", "icon": "P", "kind": "Parking"},
+  {"name": "Bon App", "path": "/bonapp/", "icon": "♨", "kind": "Shopping and recipes"}
 ]

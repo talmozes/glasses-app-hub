@@ -127,8 +127,16 @@
     }
   }
   function open(id, extra) {
-    history.pushState({ view: id, ...extra }, "");
+    // Opened from another app with ?to= (see the end of this file): the place is the first screen,
+    // so the glasses' Back returns to that app instead of to Maps' home.
+    if (replaceNext) { replaceNext = false; history.replaceState({ view: id, ...extra }, ""); }
+    else history.pushState({ view: id, ...extra }, "");
     show(id);
+  }
+  let replaceNext = false;
+  function afterKitFocus(fn) {
+    if (document.readyState === "loading") document.addEventListener("DOMContentLoaded", () => setTimeout(fn, 0));
+    else setTimeout(fn, 0);
   }
   window.addEventListener("popstate", (e) => {
     const id = (e.state && e.state.view) || "home-view";
@@ -954,6 +962,17 @@
   fillIcons(document);
   history.replaceState({ view: "home-view" }, "");
   renderHome();
+  // Another app of this site hands over a destination: /maps/?to=51.5,-0.12&name=...&mode=drive
+  // (Parcool's "Navigate to this bay"). Same origin only, so nothing outside can open it this way.
+  const handed = new URLSearchParams(location.search);
+  const to = /^(-?\d{1,2}(?:\.\d+)?),(-?\d{1,3}(?:\.\d+)?)$/.exec(handed.get("to") || "");
+  if (to && Math.abs(+to[1]) <= 90 && Math.abs(+to[2]) <= 180) {
+    if (MODE_NAME[handed.get("mode")]) mode = handed.get("mode");
+    replaceNext = true;
+    openPlace({ name: (handed.get("name") || "Destination").slice(0, 80), address: (handed.get("address") || "").slice(0, 120), lat: +to[1], lng: +to[2] });
+    // After the kit's own first focus on load (nav.js, on DOMContentLoaded), which would land on Walk.
+    afterKitFocus(() => Glasses.focus(document.querySelector(`.mode[data-mode="${mode}"]`)));
+  }
   initLocation();
   startCompass();
   loadGoogle();
