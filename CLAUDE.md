@@ -68,4 +68,7 @@ reads them in; Microsoft has no API to accounts added to Outlook, so go to Googl
   Refresh tokens are AES-GCM encrypted (key derived from `WA_BRIDGE_TOKEN`) in KV `PLACES`, key
   `mail:accounts`. Glasses pair with the same 10-digit code (cookie `mail_device`, path `/api/mail`).
 - Inbox headers come through Gmail's batch endpoint so all accounts fit in a few subrequests.
-- Trash is Gmail Trash, never a permanent delete. No sending yet (phase 2: reply via confirm screen, `gmail.send`).
+- Trash is Gmail Trash, never a permanent delete.
+- Reply (`POST /api/mail/reply`): to the sender only (Reply-To, else From), from the account the mail
+  came to, same thread, original quoted; only from the glasses confirm screen. `gmail.modify` covers
+  sending, so no extra scope. No new mail, forward or reply-all unless Tal asks.

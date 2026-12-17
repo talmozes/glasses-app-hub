@@ -15,11 +15,14 @@
 //   GET  /api/mail/inbox?account=all|<id>&box=inbox|unread|starred&before=<unix s>
 //   GET  /api/mail/message?account=<id>&id=<gmail id>
 //   POST /api/mail/modify                 {account, id, action: read|unread|star|unstar|archive|trash}
+//   POST /api/mail/reply                  {account, id, text, clientId}: reply to the sender only,
+//                                         in the same thread, from the account the mail came to
 //
 // Settings: GOOGLE_CLIENT_ID (variable), GOOGLE_CLIENT_SECRET (secret), WA_BRIDGE_TOKEN (pairing,
 // and the key that encrypts stored tokens), KV binding PLACES (key "mail:accounts").
 // Refresh tokens are kept AES-GCM encrypted; access tokens only in memory. Trash is Gmail's
-// Trash (kept 30 days), never a permanent delete. Nothing here sends mail.
+// Trash (kept 30 days), never a permanent delete. The only send is /reply, which the glasses call
+// from their confirm screen (gmail.modify covers sending, so no new permission is needed).
 
 import { verifyAccess, codeIsValid, pairingCode, signedDeviceCookie, deviceIsPaired } from "./whatsapp.js";
 
@@ -292,11 +295,56 @@ async function readMessage(env, account, fetcher, id) {
     ...summary(msg, account),
     to: header(msg, "To"),
     cc: header(msg, "Cc"),
+    replyTo: parseAddress(header(msg, "Reply-To") || header(msg, "From")),
     body: parts.main,
     quoted: parts.quoted.slice(0, 20_000),
     attachments,
   };
 }
+
+// ---------- replies ----------
+const b64utf8 = (text) => {
+  const bytes = enc.encode(text);
+  let bin = "";
+  for (let i = 0; i < bytes.length; i += 0x8000) bin += String.fromCharCode(...bytes.subarray(i, i + 0x8000));
+  return btoa(bin);
+};
+const b64url = (text) => b64utf8(text).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
+const encodeWord = (text) => (/^[\x20-\x7e]*$/.test(text) ? text : `=?UTF-8?B?${b64utf8(text)}?=`);
+const oneLine = (v) => String(v || "").replace(/[\r\n]+/g, " ").trim();
+
+// The raw RFC 2822 reply: to the original's Reply-To (or From), "Re:" subject, threaded by
+// In-Reply-To/References, the original quoted below.
+export function buildReply({ fromEmail, original, text, when = new Date() }) {
+  const to = parseAddress(header(original, "Reply-To") || header(original, "From"));
+  if (!/^[^@\s<>]+@[^@\s<>]+$/.test(to.email)) throw new Error("No address to reply to");
+  const subject0 = oneLine(header(original, "Subject"));
+  const subject = /^re:/i.test(subject0) ? subject0 : `Re: ${subject0}`;
+  const msgId = oneLine(header(original, "Message-ID") || header(original, "Message-Id"));
+  const refs = oneLine([header(original, "References"), msgId].filter(Boolean).join(" "));
+  const { text: origText } = extractBody(original.payload);
+  const quotedFrom = oneLine(header(original, "From"));
+  const date = oneLine(header(original, "Date"));
+  const quote = splitQuoted(origText).main.slice(0, 8000).split("\n").map((l) => `> ${l}`).join("\n");
+  const body = `${String(text).trim()}\n\nOn ${date}, ${quotedFrom} wrote:\n${quote}\n`;
+  const name = to.name && to.name !== to.email ? `${encodeWord(to.name.replace(/"/g, ""))} <${to.email}>` : to.email;
+  const lines = [
+    `From: ${fromEmail}`,
+    `To: ${name}`,
+    `Subject: ${encodeWord(subject)}`,
+    msgId && `In-Reply-To: ${msgId}`,
+    refs && `References: ${refs}`,
+    `Date: ${when.toUTCString().replace("GMT", "+0000")}`,
+    "MIME-Version: 1.0",
+    'Content-Type: text/plain; charset="UTF-8"',
+    "Content-Transfer-Encoding: base64",
+    "",
+    b64utf8(body).replace(/(.{76})/g, "$1\r\n"),
+  ].filter((l) => l !== null && l !== undefined && l !== false);
+  return { raw: b64url(lines.join("\r\n")), to };
+}
+
+const sentReplies = new Map(); // clientId -> gmail id: a retried Send doesn't send twice (per instance)
 
 const ACTIONS = {
   read: { removeLabelIds: ["UNREAD"] },
@@ -382,6 +430,32 @@ export async function handleMail(request, env, route, deps = {}) {
         });
       } else return json({ error: "unknown action" }, 400);
       return json({ ok: true });
+    } catch (e) {
+      return json({ error: e.message }, 502);
+    }
+  }
+  if (route === "reply" && request.method === "POST") {
+    if (request.headers.get("origin") !== url.origin) return json({ error: "forbidden" }, 403);
+    const { account, id, text, clientId } = await request.json().catch(() => ({}));
+    const a = find(account);
+    if (!a || !/^[A-Za-z0-9_-]{6,64}$/.test(String(id || ""))) return json({ error: "not found" }, 404);
+    const body = String(text || "").trim();
+    if (!body || body.length > 5000) return json({ error: "Write a reply first" }, 400);
+    const key = typeof clientId === "string" && clientId.length <= 80 ? `${a.id}:${clientId}` : null;
+    if (key && sentReplies.has(key)) return json({ ok: true, id: sentReplies.get(key), repeat: true });
+    try {
+      const original = await gmail(env, a, fetcher, `/messages/${id}?format=full`);
+      const { raw, to } = buildReply({ fromEmail: a.email, original, text: body });
+      const sent = await gmail(env, a, fetcher, "/messages/send", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({ raw, threadId: original.threadId }),
+      });
+      if (key) {
+        if (sentReplies.size > 500) sentReplies.clear();
+        sentReplies.set(key, sent.id);
+      }
+      return json({ ok: true, id: sent.id, to: to.email });
     } catch (e) {
       return json({ error: e.message }, 502);
     }

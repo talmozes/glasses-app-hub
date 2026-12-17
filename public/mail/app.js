@@ -2,7 +2,8 @@
 // Data comes from our own /api/mail (src/mail.js), which talks to the Gmail API. Nothing sends mail.
 (function () {
   const $ = (id) => document.getElementById(id);
-  const views = ["pair-view", "inbox-view", "read-view", "actions-view"];
+  const views = ["pair-view", "inbox-view", "read-view", "actions-view", "reply-view", "confirm-view"];
+  const QUICK = ["Thanks!", "Got it, will reply later", "Sounds good", "Can we talk tomorrow?"];
   const BOXES = [["inbox", "Inbox"], ["unread", "Unread"], ["starred", "Starred"]];
 
   let current = "inbox-view";
@@ -84,6 +85,8 @@
     show(id);
     if (id === "inbox-view") { renderList(); refocusList(); }
     if (id === "read-view") Glasses.focus($("r-body"));
+    if (id === "actions-view") Glasses.focus($("act-reply"));
+    if (id === "reply-view") Glasses.focus($("reply-text"));
   });
   Glasses.onBack(() => {
     if (current === "inbox-view" || current === "pair-view") return false; // the glasses close the app
@@ -351,7 +354,7 @@
     $("act-quoted").textContent = open.showQuoted ? "Hide earlier messages" : "Show earlier messages";
     $("a-status").hidden = true;
     go("actions-view");
-    Glasses.focus($("act-unread"));
+    Glasses.focus($("act-reply"));
   }
 
   let busy = false;
@@ -405,6 +408,77 @@
     renderBody();
     history.back();
   });
+
+  // ---------- 4. reply ----------
+  // Replies go to the sender only (their Reply-To if set), from the account the mail came to,
+  // and only after the confirm screen.
+  let draft = { text: "", clientId: "" };
+  const newDraft = (text) => { draft = { text: text || "", clientId: crypto.randomUUID ? crypto.randomUUID() : `${Date.now()}${Math.random()}` }; };
+  const recipient = () => (open && open.replyTo) || { name: open.from, email: open.fromEmail };
+
+  $("act-reply").addEventListener("click", () => {
+    if (!open) return;
+    newDraft("");
+    $("reply-to").textContent = recipient().name || recipient().email;
+    $("reply-text").value = "";
+    go("reply-view");
+    Glasses.focus($("reply-text"));
+  });
+  for (const q of QUICK) {
+    const b = document.createElement("button");
+    b.className = "focusable pill";
+    b.textContent = q;
+    b.addEventListener("click", () => { draft.text = q; openConfirm(); });
+    $("quick").appendChild(b);
+  }
+  // The glasses composer commits text with input/change events, not Enter.
+  const replyText = $("reply-text");
+  replyText.addEventListener("input", () => { draft.text = replyText.value; });
+  replyText.addEventListener("change", () => {
+    draft.text = replyText.value;
+    if (draft.text.trim()) Glasses.focus($("review-btn"));
+  });
+  replyText.addEventListener("keydown", (e) => {
+    if (e.key === "Enter") { e.preventDefault(); draft.text = replyText.value; if (draft.text.trim()) openConfirm(); }
+  });
+  $("review-btn").addEventListener("click", () => {
+    draft.text = replyText.value;
+    if (!draft.text.trim()) { Glasses.focus(replyText); return; }
+    openConfirm();
+  });
+
+  // ---------- 5. confirm and send ----------
+  function openConfirm() {
+    const to = recipient();
+    $("confirm-to").textContent = to.name && to.name !== to.email ? `${to.name} <${to.email}>` : to.email;
+    $("confirm-from").textContent = `From ${accountOf(open.account).label} · ${accountOf(open.account).email || ""}`.replace(/ · $/, "");
+    $("confirm-text").textContent = draft.text.trim();
+    $("confirm-status").hidden = true;
+    $("send-btn").textContent = "Send";
+    go("confirm-view");
+    Glasses.focus($("send-btn"));
+  }
+
+  let sending = false;
+  $("send-btn").addEventListener("click", async () => {
+    if (sending || !open) return;
+    sending = true;
+    $("send-btn").textContent = "Sending…";
+    try {
+      await post("reply", { account: open.account, id: open.id, text: draft.text.trim(), clientId: draft.clientId });
+      newDraft("");
+      history.go(-3); // confirm, reply and actions close; back to the mail
+      toast("Reply sent");
+    } catch (e) {
+      $("send-btn").textContent = "Try again";
+      $("confirm-status").hidden = false;
+      $("confirm-status").textContent = e.kind === "signin" ? "Signed out: not sent." : `Not sent: ${e.message}`;
+    } finally {
+      sending = false;
+    }
+  });
+  $("edit-btn").addEventListener("click", () => history.back());
+  $("cancel-btn").addEventListener("click", () => { newDraft(""); history.go(-2); });
 
   // ---------- start ----------
   history.replaceState({ view: "inbox-view" }, "");
