@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <title>WhatsApp</title>
+  <link rel="manifest" href="/whatsapp/manifest.json">
+  <link rel="icon" type="image/png" sizes="96x96" href="/icons/whatsapp-96.png">
+  <link rel="stylesheet" href="/kit/glasses.css">
+  <link rel="stylesheet" href="./whatsapp.css">
+  <script src="/kit/nav.js"></script>
+</head>
+<body>
+  <!-- 1. Chats -->
+  <main class="screen" id="chats-view">
+    <div class="row spread">
+      <h1 class="title">WhatsApp</h1>
+      <div class="row">
+        <span class="quiet" id="unread-label"></span>
+        <button class="focusable pill" id="to-hub" hidden>Apps</button>
+      </div>
+    </div>
+    <div class="list" id="chat-list"></div>
+    <p class="message" id="chats-status">Loading…</p>
+  </main>
+
+  <!-- 2. One chat -->
+  <main class="screen" id="chat-view" hidden>
+    <div class="row chat-head">
+      <span class="avatar" id="chat-avatar"></span>
+      <div class="head-text">
+        <div class="head-name" id="chat-name" dir="auto"></div>
+        <div class="quiet" id="chat-sub"></div>
+      </div>
+    </div>
+    <div class="messages" id="messages"></div>
+    <div class="row actions">
+      <button class="focusable pill wide" id="reply-btn">Reply</button>
+      <button class="focusable pill wide" id="older-btn">Older</button>
+    </div>
+  </main>
+
+  <!-- 3. Media -->
+  <main class="screen" id="media-view" hidden>
+    <div class="row spread">
+      <span class="subtitle" id="media-title" dir="auto"></span>
+      <span class="quiet" id="media-time"></span>
+    </div>
+    <div class="media-stage" id="media-stage"></div>
+    <div class="row player-row" id="player-row" hidden>
+      <button class="focusable round" id="play-btn" aria-label="Play or pause" data-autofocus>▶</button>
+      <div class="progress">
+        <div class="bar"><div class="bar-fill" id="bar"></div></div>
+        <div class="row spread quiet"><span id="t-now">0:00</span><span id="t-total">0:00</span></div>
+      </div>
+    </div>
+    <div class="transcript" id="transcript" hidden>
+      <div class="label">TRANSCRIPT</div>
+      <p id="transcript-text" dir="auto"></p>
+    </div>
+    <div class="hint" id="media-hint"></div>
+  </main>
+
+  <!-- 4. Reply -->
+  <main class="screen" id="reply-view" hidden>
+    <div class="quiet">Reply to <b class="ink" id="reply-to" dir="auto"></b></div>
+    <label class="field">
+      <span class="label">YOUR MESSAGE</span>
+      <input class="input focusable" id="reply-text" type="text" placeholder="Pinch, then speak or write" autocomplete="off" dir="auto" data-autofocus>
+    </label>
+    <div class="label">QUICK REPLIES</div>
+    <div class="quick" id="quick"></div>
+    <button class="focusable pill wide" id="review-btn">Review and send</button>
+  </main>
+
+  <!-- 5. Confirm -->
+  <main class="screen" id="confirm-view" hidden>
+    <div class="quiet">Send to</div>
+    <div class="title" id="confirm-to" dir="auto"></div>
+    <div class="bubble mine big" id="confirm-text" dir="auto"></div>
+    <p class="message" id="confirm-status" hidden></p>
+    <div class="spacer"></div>
+    <button class="focusable send" id="send-btn" data-autofocus>Send</button>
+    <div class="row actions">
+      <button class="focusable pill wide" id="edit-btn">Edit</button>
+      <button class="focusable pill wide" id="cancel-btn">Cancel</button>
+    </div>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>
