@@ -160,7 +160,10 @@
     if (current === "loc-view") renderLoc();
     if (guide) onGuideFix();
   }
+  let lastErr = "";
+  let permState = "";
   function onFixError(e) {
+    lastErr = `${e.code} ${e.message || ""}`.trim() + ` (${new Date().toTimeString().slice(0, 8)})`;
     locError = e.code === 1 ? "Blocked" : e.code === 3 ? "Timed out" : "Unavailable";
     renderBadge();
     if (current === "loc-view") renderLoc();
@@ -183,7 +186,12 @@
   async function initLocation() {
     try { pos = JSON.parse(sessionStorage.getItem("maps.pos")); } catch { pos = null; }
     let state = "";
-    try { state = (await navigator.permissions.query({ name: "geolocation" })).state; } catch {}
+    try {
+      const st = await navigator.permissions.query({ name: "geolocation" });
+      state = st.state;
+      st.onchange = () => { permState = st.state; if (current === "loc-view") renderLoc(); };
+    } catch { state = ""; }
+    permState = state || "unknown";
     if (state === "granted" || (!state && localStorage.getItem("maps.locOn"))) startLocation();
     else renderBadge();
   }
@@ -230,6 +238,8 @@
       ["GPS heading", p && p.heading != null ? `${Math.round(p.heading)}°` : "none"],
       ["Speed", p && p.speed != null ? `${(p.speed * 3.6).toFixed(1)} km/h` : "none"],
       ["Compass", compass != null ? `${Math.round(compass)}° (${compassSource})` : "none"],
+      ["Permission", permState || "unknown"],
+      ["Last error", lastErr || "none"],
     ];
     const dl = $("loc-facts");
     dl.textContent = "";
@@ -701,6 +711,13 @@
     open("loc-view"); renderLoc(); Glasses.focus($("retry-loc-btn"));
   });
   $("retry-loc-btn").addEventListener("click", () => { startLocation(); renderLoc(); });
+  // Diagnostic: a plain one-shot read with no options, to tell a watch problem from a permission one.
+  $("oneshot-btn").addEventListener("click", () => {
+    $("oneshot-btn").textContent = "Reading…";
+    navigator.geolocation.getCurrentPosition(
+      (p) => { onFix(p); $("oneshot-btn").textContent = "One read: OK"; },
+      (e) => { onFixError(e); $("oneshot-btn").textContent = `One read: error ${e.code}`; renderLoc(); });
+  });
   $("compass-btn").addEventListener("click", () => { askCompass(); $("compass-btn").textContent = "Compass on"; });
   setInterval(() => { renderBadge(); if (current === "loc-view") renderLoc(); }, 5000);
 
