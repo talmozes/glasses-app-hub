@@ -1,5 +1,6 @@
 [
   {"name": "YouTube", "path": "/youtube/", "icon": "▶", "kind": "API adapter"},
   {"name": "WhatsApp", "path": "/whatsapp/", "icon": "✉", "kind": "Messages"},
-  {"name": "Maps", "path": "/maps/", "icon": "➤", "kind": "Navigation"}
+  {"name": "Maps", "path": "/maps/", "icon": "➤", "kind": "Navigation"},
+  {"name": "Mail", "path": "/mail/", "icon": "@", "kind": "All inboxes"}
 ]

@@ -14,7 +14,8 @@
   "vars": {
     "YT_REGION": "IL"
   },
-  // Tal's Google Maps places for /maps (src/places.js). KV namespace "maps-places".
+  // KV namespace "maps-places": Tal's Google Maps places for /maps (src/places.js, key "places")
+  // and the encrypted Google sign-ins for /mail (src/mail.js, key "mail:accounts").
   "kv_namespaces": [
     { "binding": "PLACES", "id": "f5040f98dacd4f88bf2a764b7b280d43" }
   ]
