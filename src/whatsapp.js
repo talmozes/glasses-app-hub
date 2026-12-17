@@ -125,8 +125,15 @@ export async function deviceCookie(env, now = Date.now()) {
   return `${COOKIE}=${value}; Max-Age=${DEVICE_DAYS * 86400}; Path=/api/whatsapp; HttpOnly; Secure; SameSite=Strict`;
 }
 
-export async function deviceIsPaired(request, env, now = Date.now()) {
-  const m = (request.headers.get("cookie") || "").match(new RegExp(`(?:^|;\\s*)${COOKIE}=(\\d+)\\.([0-9a-f]{64})`));
+// Other apps (Maps) pair with the same laptop code; each gets its own cookie name and path.
+export async function signedDeviceCookie(env, name, path, now = Date.now()) {
+  const exp = Math.floor(now / 1000) + DEVICE_DAYS * 86400;
+  const value = `${exp}.${await hmacHex(env.WA_BRIDGE_TOKEN, `device:${exp}`)}`;
+  return `${name}=${value}; Max-Age=${DEVICE_DAYS * 86400}; Path=${path}; HttpOnly; Secure; SameSite=Strict`;
+}
+
+export async function deviceIsPaired(request, env, now = Date.now(), name = COOKIE) {
+  const m = (request.headers.get("cookie") || "").match(new RegExp(`(?:^|;\\s*)${name}=(\\d+)\\.([0-9a-f]{64})`));
   if (!m) return false;
   if (Number(m[1]) < now / 1000) return false;
   return sameString(m[2], await hmacHex(env.WA_BRIDGE_TOKEN, `device:${m[1]}`));

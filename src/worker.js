@@ -3,6 +3,7 @@
 //   /api/whatsapp/*               WhatsApp app (see src/whatsapp.js; paired devices only)
 //   /api/whatsapp-pair/code       pairing code for the laptop page (behind Cloudflare Access)
 //   /api/maps/*                   Maps app (see src/maps.js; secret MAPS_API_KEY)
+//   /api/maps-setup/*             laptop import of saved Google places (src/places.js; Access only)
 //   GET /api/apps                 app list for the hub
 //   GET /api/yt/trending          most popular embeddable videos
 //   GET /api/yt/search?q=cats     search embeddable videos
@@ -14,6 +15,7 @@
 
 import { handleWhatsApp, handlePairing } from "./whatsapp.js";
 import { handleMaps } from "./maps.js";
+import { handleMapsSetup } from "./places.js";
 
 const API = "https://www.googleapis.com/youtube/v3";
 
@@ -154,6 +156,9 @@ export default {
     }
     if (url.pathname.startsWith("/api/whatsapp/")) {
       return handleWhatsApp(request, env, url.pathname.slice("/api/whatsapp/".length));
+    }
+    if (url.pathname.startsWith("/api/maps-setup/")) {
+      return handleMapsSetup(request, env, url.pathname.slice("/api/maps-setup/".length));
     }
     if (url.pathname.startsWith("/api/maps/")) {
       return handleMaps(request, env, ctx, url.pathname.slice("/api/maps/".length));

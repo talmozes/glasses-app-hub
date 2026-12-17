@@ -1,0 +1,85 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Maps setup</title>
+  <link rel="icon" type="image/png" sizes="96x96" href="/icons/maps-96.png">
+  <style>
+    body { margin: 0; background: #f6f8f9; color: #12191d; font: 16px/1.5 Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 980px; margin: 0 auto; padding: 40px 24px 60px; display: flex; flex-direction: column; gap: 20px; }
+    .kicker { margin: 0; font-size: 13px; letter-spacing: .06em; text-transform: uppercase; color: #55636b; }
+    h1 { margin: 4px 0 0; font-size: 32px; line-height: 1.2; }
+    h2 { margin: 0 0 6px; font-size: 19px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(260px, 1fr)); gap: 16px; }
+    section { background: #fff; border: 1px solid #d9e0e4; border-radius: 14px; padding: 20px; }
+    .step { margin: 0; font-size: 13px; font-weight: 700; color: #0a6fa8; }
+    .drop { border: 2px dashed #0a6fa8; text-align: center; display: flex; flex-direction: column; gap: 10px; align-items: center; justify-content: center; }
+    .drop.over { background: #eaf5fc; }
+    button, .btn { height: 42px; padding: 0 18px; border-radius: 10px; border: 0; background: #0a6fa8; color: #fff; font: inherit; font-weight: 600; cursor: pointer; }
+    button.dark { background: #12191d; }
+    button:disabled { opacity: .5; cursor: default; }
+    input[type=text] { flex: 1; height: 42px; border-radius: 10px; border: 1px solid #b9c4ca; padding: 0 12px; font: inherit; min-width: 0; }
+    .row { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+    .code { font: 700 34px/1.2 ui-monospace, SFMono-Regular, Menlo, monospace; letter-spacing: .08em; }
+    .quiet { color: #55636b; font-size: 14px; }
+    .ok { color: #135c33; }
+    .err { color: #a3261b; }
+    progress { width: 100%; height: 10px; }
+    ul { margin: 6px 0 0; padding-left: 20px; }
+    a { color: #0a6fa8; }
+  </style>
+</head>
+<body>
+<main>
+  <div>
+    <p class="kicker">metappss.com/maps-setup · laptop only</p>
+    <h1>Your Google Maps places on the glasses</h1>
+  </div>
+
+  <div class="grid">
+    <section>
+      <p class="step">STEP 1</p>
+      <h2>Export from Google</h2>
+      <p>Open <a href="https://takeout.google.com" target="_blank" rel="noopener">Google Takeout</a>, click <b>Deselect all</b>, tick <b>Maps (your places)</b>, <b>Saved</b> and, for Home and Work, <b>Maps</b>. Export once as .zip.</p>
+    </section>
+    <section class="drop" id="drop">
+      <p class="step">STEP 2</p>
+      <h2>Drop the zip here</h2>
+      <label class="btn" style="display:inline-flex;align-items:center">Choose file<input type="file" id="file" accept=".zip,.csv,.json" multiple hidden></label>
+      <p class="quiet">Read in this browser. Only place names, Google place IDs and positions are stored.</p>
+    </section>
+    <section>
+      <p class="step">STEP 3</p>
+      <h2>Pair the glasses (once)</h2>
+      <p class="quiet">On the glasses, open Maps, pick <b>My lists</b>, and say or write this code:</p>
+      <div class="code" id="code">…</div>
+      <p class="quiet" id="code-note"></p>
+    </section>
+  </div>
+
+  <section id="status-box" hidden>
+    <h2 id="status-title">Reading…</h2>
+    <progress id="progress" max="1" value="0"></progress>
+    <p id="status"></p>
+    <ul id="summary"></ul>
+    <div class="row"><button id="save" hidden>Save to the glasses</button></div>
+  </section>
+
+  <section>
+    <h2>Add one place now</h2>
+    <div class="row">
+      <input type="text" id="one" placeholder="Paste a Google Maps link, or type a place name">
+      <button class="dark" id="add">Add to glasses</button>
+    </div>
+    <p class="quiet" id="add-status">Added places go to a list called “Added”.</p>
+  </section>
+
+  <section>
+    <h2>On the glasses now</h2>
+    <p id="current" class="quiet">Loading…</p>
+  </section>
+</main>
+<script src="./setup.js"></script>
+</body>
+</html>

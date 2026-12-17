@@ -4,7 +4,7 @@
 // calls go through /api/maps (src/maps.js), which holds the key.
 (function () {
   const $ = (id) => document.getElementById(id);
-  const views = ["home-view", "list-view", "place-view", "overview-view", "steps-view", "guide-view", "loc-view"];
+  const views = ["home-view", "list-view", "pair-view", "place-view", "overview-view", "steps-view", "guide-view", "loc-view"];
   const STORE = "maps.v1";
   const MODE_ICON = { walk: "walk", bike: "bike", drive: "car", transit: "bus" };
   const MODE_NAME = { walk: "Walk", bike: "Bike", drive: "Drive", transit: "Transit" };
@@ -126,14 +126,15 @@
       if (guide) onGuideFix();
     }
   }
-  function open(id) {
-    history.pushState({ view: id }, "");
+  function open(id, extra) {
+    history.pushState({ view: id, ...extra }, "");
     show(id);
   }
   window.addEventListener("popstate", (e) => {
     const id = (e.state && e.state.view) || "home-view";
     show(id);
     if (id === "home-view") { $("q").value = ""; renderHome(); }
+    if (id === "list-view" && e.state && listPages[e.state.page]) { renderPage(listPages[e.state.page]); return; }
     if (id === "place-view") Glasses.focus(document.querySelector(`.mode[data-mode="${mode}"]`));
     else Glasses.focusFirst();
   });
@@ -251,10 +252,13 @@
   }
 
   // ---------- 1. home ----------
+  // Home/Work set on these glasses win over the ones from the Google export.
+  function homeOf(key) { return store[key] || (google && google[key]) || null; }
   function renderHome() {
-    $("home-sub").textContent = store.home ? store.home.name : "Not set";
-    $("work-sub").textContent = store.work ? store.work.name : "Not set";
-    $("saved-sub").textContent = `${store.saved.length} place${store.saved.length === 1 ? "" : "s"}`;
+    $("home-sub").textContent = homeOf("home") ? homeOf("home").name : "Not set";
+    $("work-sub").textContent = homeOf("work") ? homeOf("work").name : "Not set";
+    const gl = google && google.lists ? google.lists.length : 0;
+    $("saved-sub").textContent = gl ? `${gl} Google list${gl === 1 ? "" : "s"}` : `${store.saved.length} saved here`;
     $("recent-sub").textContent = store.recent[0] ? store.recent[0].name : "None yet";
     renderBadge();
   }
@@ -281,35 +285,130 @@
   }
 
   // ---------- 2. lists ----------
-  let listHasGoogle = false;
+  // Each list screen is a page in history ({view:"list-view", page:n}) so Back re-shows it.
+  // A page holds places, or lists of places (rows that open another page).
+  const listPages = [];
+  let currentPage = null;
   function openList(title, places, status, fromGoogle) {
-    $("list-title").textContent = title;
-    open("list-view");
-    fillList(places, status, fromGoogle);
+    const page = { title, places, status, fromGoogle };
+    listPages.push(page);
+    open("list-view", { page: listPages.length - 1 });
+    renderPage(page);
+    return page;
   }
   function fillList(places, status, fromGoogle) {
-    listHasGoogle = fromGoogle;
+    if (!currentPage) return;
+    Object.assign(currentPage, { places, status, fromGoogle });
+    renderPage(currentPage);
+  }
+  function row(iconName, title, subText, onClick) {
+    const b = document.createElement("button");
+    b.className = "focusable row-btn";
+    const ic = document.createElement("span"); ic.className = "ico" + (iconName === "star" ? " star" : ""); ic.innerHTML = icon(iconName);
+    const t = document.createElement("span");
+    const name = document.createElement("b"); name.textContent = title; name.dir = "auto";
+    const sub = document.createElement("small"); sub.dir = "auto"; sub.textContent = subText;
+    t.append(name, sub);
+    b.append(ic, t);
+    b.addEventListener("click", onClick);
+    return b;
+  }
+  function renderPage(page) {
+    currentPage = page;
+    $("list-title").textContent = page.title;
     const list = $("place-list");
     list.textContent = "";
     const here = freshPos();
-    for (const p of places) {
-      const b = document.createElement("button");
-      b.className = "focusable row-btn";
-      const ic = document.createElement("span"); ic.className = "ico"; ic.innerHTML = icon("pin");
-      const t = document.createElement("span");
-      const name = document.createElement("b"); name.textContent = p.name; name.dir = "auto";
-      const sub = document.createElement("small"); sub.dir = "auto";
-      sub.textContent = [here ? meters(dist(here, p)) : "", p.address].filter(Boolean).join(" · ");
-      t.append(name, sub);
-      b.append(ic, t);
-      b.addEventListener("click", () => openPlace(p));
-      list.append(b);
+    for (const item of page.places) {
+      if (item.places) {
+        list.append(row(item.icon || "star", item.name, `${item.places.length} place${item.places.length === 1 ? "" : "s"}`,
+          () => openList(item.name, item.places, item.places.length ? "" : "Empty list.", false)));
+      } else {
+        const far = here && item.lat !== undefined ? meters(dist(here, item)) : "";
+        list.append(row("pin", item.name, [far, item.address || item.note].filter(Boolean).join(" · "), () => choosePlace(item)));
+      }
     }
-    $("list-note").textContent = fromGoogle && places.length ? "Google" : "";
-    $("list-status").hidden = !status;
-    $("list-status").textContent = status || "";
-    if (places.length) Glasses.focus(list.firstChild);
+    $("list-note").textContent = page.fromGoogle && page.places.length ? "Google" : "";
+    $("list-status").hidden = !page.status;
+    $("list-status").textContent = page.status || "";
+    if (page.places.length) Glasses.focus(list.firstChild);
   }
+
+  // Places from the Google lists are stored by ID; their position is looked up when opened.
+  async function choosePlace(p) {
+    if (p.lat !== undefined) { openPlace(p); return; }
+    $("list-status").hidden = false;
+    $("list-status").textContent = `Opening ${p.name}…`;
+    try {
+      const data = await api(`place?id=${encodeURIComponent(p.id)}`);
+      p.lat = data.place.lat; p.lng = data.place.lng;
+      p.address = p.address || data.place.address;
+      $("list-status").hidden = true;
+      openPlace(p);
+    } catch (e) {
+      $("list-status").textContent = `${e.message}. Pinch to try again.`;
+    }
+  }
+
+  // ---------- 2b. Google places (paired glasses only) ----------
+  let google = null;   // { home, work, lists } once loaded
+  async function loadGoogle() {
+    let res;
+    try { res = await fetch("/api/maps/places", { credentials: "same-origin" }); } catch { return { error: "No connection" }; }
+    const data = await res.json().catch(() => ({}));
+    if (res.status === 401 && data.pair) return { pair: true };
+    if (!res.ok) return { error: data.error || `HTTP ${res.status}` };
+    google = data;
+    renderHome();
+    return { ok: true };
+  }
+  function openMyLists() {
+    fillMyLists(openList("My lists", [], "Loading…", false));
+  }
+  async function fillMyLists(page) {
+    const r = await loadGoogle();
+    if (currentPage !== page) return;
+    const items = [];
+    if (r.ok) for (const l of google.lists || []) items.push({ name: l.name, places: l.places, icon: /starred/i.test(l.name) ? "star" : "pin" });
+    items.push({ name: "Saved on these glasses", places: store.saved, icon: "star" });
+    if (r.pair) {
+      fillList(items, "", false);
+      const b = row("pin", "Add your Google lists", "Pair once with a code from your laptop", () => openPairing());
+      $("place-list").prepend(b);
+      Glasses.focus(b);
+      return;
+    }
+    fillList(items, r.ok ? (google.lists || []).length ? "" : "No Google lists yet. Import them at metappss.com/maps-setup." : r.error, false);
+  }
+
+  function openPairing() {
+    $("pair-status").textContent = "";
+    open("pair-view");
+    Glasses.focus($("pair-code"));
+  }
+  let pairing = false;
+  async function tryPair() {
+    const text = $("pair-code").value;
+    if (!text.trim() || pairing) return;
+    pairing = true;
+    $("pair-status").textContent = "Checking…";
+    try {
+      const res = await fetch("/api/maps/pair", { method: "POST", credentials: "same-origin", headers: { "content-type": "application/json" }, body: JSON.stringify({ code: text }) });
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || `HTTP ${res.status}`);
+      $("pair-code").value = "";
+      $("pair-status").textContent = "Paired.";
+      const page = currentPage;
+      history.back();   // to My lists, which now loads the Google lists
+      if (page) { page.status = "Loading…"; setTimeout(() => fillMyLists(page), 100); }
+    } catch (e) {
+      $("pair-status").textContent = e.message;
+    } finally {
+      pairing = false;
+    }
+  }
+  $("pair-code").addEventListener("change", tryPair);
+  $("pair-btn").addEventListener("click", tryPair);
 
   // ---------- 3. a place ----------
   let place = null;
@@ -695,16 +794,16 @@
   $("q").addEventListener("focus", () => { lastQuery = ""; });
 
   function goPlace(p, label) {
-    if (p) openPlace(p);
+    if (p) choosePlace(p);
     else {
       $("q").value = "";
       $("home-hint").textContent = `Search a place, open it, then pick Set ${label}`;
       Glasses.focus($("q"));
     }
   }
-  $("home-tile").addEventListener("click", () => goPlace(store.home, "Home"));
-  $("work-tile").addEventListener("click", () => goPlace(store.work, "Work"));
-  $("saved-tile").addEventListener("click", () => openList("Saved", store.saved, store.saved.length ? "" : "Nothing saved yet. Open a place and pick Save.", false));
+  $("home-tile").addEventListener("click", () => goPlace(homeOf("home"), "Home"));
+  $("work-tile").addEventListener("click", () => goPlace(homeOf("work"), "Work"));
+  $("saved-tile").addEventListener("click", () => openMyLists());
   $("recent-tile").addEventListener("click", () => openList("Recent", store.recent, store.recent.length ? "" : "No recent places yet.", false));
   $("loc-badge").addEventListener("click", () => {
     if (!locStarted) { startLocation(); return; }
@@ -731,4 +830,5 @@
   renderHome();
   initLocation();
   startCompass();
+  loadGoogle();
 })();
