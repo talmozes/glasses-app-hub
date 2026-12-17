@@ -4,8 +4,8 @@
   "version": "0.1.0",
   "description": "Web apps hub for Meta Ray-Ban Display glasses",
   "scripts": {
-    "dev": "wrangler pages dev",
-    "deploy": "wrangler pages deploy"
+    "dev": "wrangler dev",
+    "deploy": "wrangler deploy"
   },
   "devDependencies": {
     "wrangler": "^4"

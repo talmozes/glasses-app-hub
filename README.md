@@ -11,26 +11,25 @@ the hub at `/`, each app at `/<name>/`.
 | `public/kit/` | Glasses UI kit: 600×600 black canvas, focus ring, arrow-key navigation |
 | `public/youtube/` | YouTube app: trending, search, official embed player |
 | `public/apps.json` | The app list the hub shows (moves to Cloudflare KV in week 3) |
-| `functions/api/yt/` | YouTube Data API proxy; keeps the key on the server, caches results |
-| `functions/api/apps.js` | App registry endpoint for the hub |
+| `src/worker.js` | Worker: serves `public/` and the `/api` routes (YouTube proxy that keeps the key on the server, app registry) |
+| `wrangler.jsonc` | Cloudflare Worker config |
 
 ## Run it on your computer
 
 1. Install Node.js 20 or newer.
 2. `npm install`
 3. `cp .dev.vars.example .dev.vars` and put your YouTube Data API key in it.
-4. `npm run dev`, then open http://localhost:8788.
+4. `npm run dev`, then open http://localhost:8787.
 5. Use the arrow keys, Enter and Escape to act like the Neural Band.
    Meta's Chrome extension simulator also works.
 
-## Put it online (Cloudflare Pages)
+## Put it online (Cloudflare Workers)
 
-1. In Cloudflare: Workers & Pages > Create > Pages > Connect to Git, pick this repo.
-   Build command: none. Output directory: `public`.
-2. Settings > Variables and Secrets: add `YT_API_KEY` as a secret.
-3. Custom domains: add your domain.
-4. In the Meta AI app: Devices > your glasses > Display glasses >
-   App connections > Web apps > add `https://<your domain>/`.
+1. Cloudflare: Workers & Pages > Create > Import a repository > `glasses-app-hub`.
+   Build command: empty. Deploy command: `npx wrangler deploy`. Click Deploy.
+2. Worker > Settings > Variables and Secrets: add `YT_API_KEY` as a Secret.
+3. Worker > Settings > Domains & Routes: add custom domain `metappss.com`.
+4. In the Meta AI app: Display glasses > App connections > Web apps > add `https://metappss.com/`.
 
 ## Controls on the glasses
 

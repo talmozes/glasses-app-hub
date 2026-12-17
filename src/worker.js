@@ -1,12 +1,13 @@
-// YouTube Data API proxy. Keeps the API key on the server and returns a small,
-// glasses-friendly shape. Cached at the edge to save quota
-// (10,000 units a day; trending costs 1, a search costs 100).
+// Worker entry: serves the static apps in public/ and the /api routes.
 //
+//   GET /api/apps                 app list for the hub
 //   GET /api/yt/trending          most popular embeddable videos
 //   GET /api/yt/search?q=cats     search embeddable videos
 //
-// Needs the secret YT_API_KEY (Cloudflare Pages > Settings > Variables,
-// or .dev.vars for local development). Optional var YT_REGION (default IL).
+// Secret: YT_API_KEY (Cloudflare > Workers > glasses-app-hub > Settings >
+// Variables and Secrets, or .dev.vars locally). Var: YT_REGION (default IL).
+// YouTube quota is 10,000 units a day; trending costs 1, a search costs 100,
+// so results are cached at the edge.
 
 const API = "https://www.googleapis.com/youtube/v3";
 
@@ -84,10 +85,9 @@ function json(body, status = 200, maxAge = 0) {
   });
 }
 
-export async function onRequestGet({ request, env, params, waitUntil }) {
-  if (!env.YT_API_KEY) return json({ error: "YT_API_KEY is not set" }, 500);
 
-  const route = (params.path || []).join("/");
+async function handleYouTube(request, env, ctx, route) {
+  if (!env.YT_API_KEY) return json({ error: "YT_API_KEY is not set" }, 500);
   const url = new URL(request.url);
 
   const cache = caches.default;
@@ -110,6 +110,28 @@ export async function onRequestGet({ request, env, params, waitUntil }) {
     return json({ error: "upstream error" }, 502);
   }
 
-  waitUntil(cache.put(cacheKey, response.clone()));
+  ctx.waitUntil(cache.put(cacheKey, response.clone()));
   return response;
 }
+
+// App registry. Reads KV (binding APPS) when configured, else public/apps.json.
+async function handleApps(request, env) {
+  if (env.APPS) {
+    const list = await env.APPS.get("apps", "json");
+    if (list) return json(list);
+  }
+  return env.ASSETS.fetch(new URL("/apps.json", request.url));
+}
+
+export default {
+  async fetch(request, env, ctx) {
+    const url = new URL(request.url);
+    if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
+    if (url.pathname === "/api/apps") return handleApps(request, env);
+    if (url.pathname.startsWith("/api/yt/")) {
+      return handleYouTube(request, env, ctx, url.pathname.slice("/api/yt/".length));
+    }
+    if (url.pathname.startsWith("/api/")) return json({ error: "not found" }, 404);
+    return env.ASSETS.fetch(request);
+  },
+};
