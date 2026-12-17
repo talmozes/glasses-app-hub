@@ -131,6 +131,9 @@
 
   async function openPlayer(video, fromEl) {
     lastFocused = fromEl;
+    // The glasses' Back button is browser Back, so each nested view gets its
+    // own history entry: Back closes full screen, then the player, then the app.
+    history.pushState({ view: "player" }, "");
     browse.hidden = true;
     playerView.hidden = false;
     $("now-title").textContent = video.title;
@@ -215,6 +218,7 @@
     hintTimer = setTimeout(() => h.classList.add("faded"), 3000);
   }
   function enterFull() {
+    history.pushState({ view: "full" }, "");
     playerView.classList.add("full");
     document.activeElement && document.activeElement.blur();
     showHint();
@@ -233,7 +237,7 @@
     else if (e.key === "ArrowRight") seek(10);
     else if (e.key === "ArrowLeft") seek(-10);
     else if (e.key === "ArrowUp" || e.key === "ArrowDown") { /* show the hint only */ }
-    else if (e.key === "Escape" || e.key === "Backspace") exitFull();
+    else if (e.key === "Escape" || e.key === "Backspace") history.back();
     else return;
     e.preventDefault();
     e.stopImmediatePropagation();
@@ -258,9 +262,15 @@
     $("mute").textContent = player.isMuted() ? "✕" : "♪";
   });
 
-  // Back: player -> list, list -> hub.
+  // Back (system button or Escape) walks back through the history entries
+  // pushed above.
+  window.addEventListener("popstate", (e) => {
+    const view = e.state && e.state.view;
+    if (playerView.classList.contains("full") && view !== "full") exitFull();
+    if (!playerView.hidden && view !== "player" && view !== "full") closePlayer();
+  });
   Glasses.onBack(() => {
-    if (!playerView.hidden) { closePlayer(); return true; }
+    if (!playerView.hidden) { history.back(); return true; }
     return false;
   });
 
