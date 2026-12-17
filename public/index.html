@@ -1,0 +1,69 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <title>My apps</title>
+  <link rel="manifest" href="/manifest.json">
+  <link rel="icon" type="image/png" sizes="96x96" href="/icons/hub-96.png">
+  <link rel="stylesheet" href="/kit/glasses.css">
+  <script src="/kit/nav.js"></script>
+</head>
+<body>
+  <main class="screen">
+    <div class="row spread">
+      <h1 class="title">My apps</h1>
+      <span class="quiet" id="page-label"></span>
+    </div>
+    <div class="grid-2" id="tiles"></div>
+    <div class="hint"><span>Swipe to move</span><span>Pinch to open</span><span>Back to exit</span></div>
+  </main>
+
+  <script>
+    const PER_PAGE = 4;
+    let apps = [];
+    let page = 0;
+
+    async function loadApps() {
+      try {
+        const res = await fetch("/api/apps");
+        if (!res.ok) throw new Error(res.status);
+        apps = await res.json();
+      } catch {
+        apps = await (await fetch("/apps.json")).json();
+      }
+      render();
+    }
+
+    function render() {
+      const pages = Math.max(1, Math.ceil(apps.length / PER_PAGE));
+      page = Math.min(page, pages - 1);
+      document.getElementById("page-label").textContent = pages > 1 ? `${page + 1} of ${pages}` : "";
+      const box = document.getElementById("tiles");
+      box.innerHTML = "";
+      for (const app of apps.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE)) {
+        const a = document.createElement("a");
+        a.className = "focusable tile";
+        a.href = app.path;
+        a.innerHTML = `<span class="tile-icon" aria-hidden="true"></span>
+          <span><div class="tile-name"></div><div class="tile-kind"></div></span>`;
+        a.querySelector(".tile-icon").textContent = app.icon || "◆";
+        a.querySelector(".tile-name").textContent = app.name;
+        a.querySelector(".tile-kind").textContent = app.kind || "";
+        box.appendChild(a);
+      }
+      Glasses.focusFirst();
+    }
+
+    // Swiping past the left or right edge turns the page.
+    Glasses.onEdge((dir) => {
+      const pages = Math.ceil(apps.length / PER_PAGE);
+      if (dir === "right" && page < pages - 1) { page++; render(); }
+      if (dir === "left" && page > 0) { page--; render(); }
+    });
+
+    loadApps();
+  </script>
+</body>
+</html>

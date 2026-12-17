@@ -1,0 +1,21 @@
+# Glasses app hub: notes for Claude
+
+Web apps for Meta Ray-Ban Display, hosted on Cloudflare Pages (static files in
+`public/`, server functions in `functions/`).
+
+## Rules for every glasses screen
+- Fixed 600×600 viewport, no page scroll. Black = see-through: dark backgrounds, bright text.
+- Input is only ArrowUp/Down/Left/Right, Enter, Escape. Every control gets class `focusable`
+  and is reachable by arrows. Targets at least 88 px tall where possible.
+- Include `/kit/glasses.css` and `/kit/nav.js`; use `Glasses.onBack` for nested views.
+- `<meta name="mrbd-web-app-capable" content="yes">` in every app's head. Icons are PNG ≥ 52 px; no SVG icons.
+- Text entry: `type="search"` or `text` inputs only (the on-glasses composer doesn't work on password fields).
+- Never navigate to another domain; fetch outside data through `functions/api/*`.
+
+## Adding an app
+1. `public/<name>/index.html` built from the kit.
+2. An entry in `public/apps.json` (`name`, `path`, `icon`, `kind`).
+3. Any outside data goes through a function under `functions/api/<name>/`; secrets in Cloudflare env vars.
+
+## YouTube
+Official IFrame player and Data API v3 only. No stream extraction or ad blocking (YouTube API terms).

@@ -1,0 +1,177 @@
+// YouTube for the glasses: browse trending, search, play with the official
+// embed player. Data comes from our own /api/yt proxy, which holds the API key.
+(function () {
+  const $ = (id) => document.getElementById(id);
+  const browse = $("browse");
+  const playerView = $("player-view");
+  const cards = $("cards");
+  const status = $("status");
+  const searchBox = $("search-box");
+  const q = $("q");
+
+  let mode = "trending";
+  let lastFocused = null;
+  let player = null;
+  let ticker = null;
+
+  // ---------- data ----------
+  async function api(path) {
+    const res = await fetch(`/api/yt/${path}`);
+    if (!res.ok) throw new Error(`HTTP ${res.status}`);
+    return res.json();
+  }
+
+  function showStatus(text) {
+    status.textContent = text;
+    status.hidden = !text;
+    cards.hidden = !!text;
+  }
+
+  function fmt(seconds) {
+    seconds = Math.max(0, Math.floor(seconds || 0));
+    const h = Math.floor(seconds / 3600);
+    const m = Math.floor((seconds % 3600) / 60);
+    const s = String(seconds % 60).padStart(2, "0");
+    return h ? `${h}:${String(m).padStart(2, "0")}:${s}` : `${m}:${s}`;
+  }
+
+  function renderVideos(videos) {
+    cards.innerHTML = "";
+    if (!videos.length) { showStatus("Nothing found."); return; }
+    showStatus("");
+    for (const v of videos) {
+      const b = document.createElement("button");
+      b.className = "focusable card";
+      b.innerHTML = `<div class="thumb"><span class="dur" hidden></span></div>
+        <div class="card-title"></div><div class="card-channel"></div>`;
+      b.querySelector(".thumb").style.backgroundImage = `url("${v.thumb}")`;
+      if (v.duration) {
+        const d = b.querySelector(".dur");
+        d.textContent = fmt(v.duration);
+        d.hidden = false;
+      }
+      b.querySelector(".card-title").textContent = v.title;
+      b.querySelector(".card-channel").textContent = v.channel;
+      b.addEventListener("click", () => openPlayer(v, b));
+      cards.appendChild(b);
+    }
+  }
+
+  async function loadTrending() {
+    showStatus("Loading…");
+    try {
+      renderVideos((await api("trending")).videos);
+    } catch (e) {
+      showStatus("Couldn't load videos. Check the connection and try again.");
+    }
+  }
+
+  async function runSearch(text) {
+    if (!text.trim()) return;
+    showStatus("Searching…");
+    try {
+      renderVideos((await api(`search?q=${encodeURIComponent(text)}`)).videos);
+      const first = cards.querySelector(".focusable");
+      if (first) Glasses.focus(first);
+    } catch (e) {
+      showStatus("Search isn't available right now.");
+    }
+  }
+
+  // ---------- tabs ----------
+  function setMode(next) {
+    mode = next;
+    $("tab-trending").classList.toggle("active", mode === "trending");
+    $("tab-search").classList.toggle("active", mode === "search");
+    searchBox.hidden = mode !== "search";
+    if (mode === "trending") loadTrending();
+    else { cards.innerHTML = ""; showStatus("Pinch the box above, then speak or write."); Glasses.focus(q); }
+  }
+
+  $("tab-trending").addEventListener("click", () => setMode("trending"));
+  $("tab-search").addEventListener("click", () => setMode("search"));
+  $("tab-home").addEventListener("click", () => { location.href = "/"; });
+  q.addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); runSearch(q.value); } });
+  q.addEventListener("search", () => runSearch(q.value));
+
+  // ---------- player ----------
+  function loadIframeApi() {
+    return new Promise((resolve) => {
+      if (window.YT && window.YT.Player) return resolve();
+      window.onYouTubeIframeAPIReady = resolve;
+      const s = document.createElement("script");
+      s.src = "https://www.youtube.com/iframe_api";
+      document.head.appendChild(s);
+    });
+  }
+
+  async function openPlayer(video, fromEl) {
+    lastFocused = fromEl;
+    browse.hidden = true;
+    playerView.hidden = false;
+    $("now-title").textContent = video.title;
+    $("t-total").textContent = video.duration ? fmt(video.duration) : "0:00";
+    await loadIframeApi();
+    if (player) {
+      player.loadVideoById(video.id);
+    } else {
+      player = new YT.Player("player", {
+        videoId: video.id,
+        playerVars: { autoplay: 1, controls: 0, playsinline: 1, rel: 0, modestbranding: 1 },
+        events: {
+          onReady: (e) => e.target.playVideo(),
+          onStateChange: updatePlayIcon,
+          onError: () => {
+            $("now-title").textContent = "This video can't play outside YouTube.";
+          },
+        },
+      });
+    }
+    clearInterval(ticker);
+    ticker = setInterval(tick, 500);
+    Glasses.focus($("play"));
+  }
+
+  function tick() {
+    if (!player || !player.getCurrentTime) return;
+    const now = player.getCurrentTime();
+    const total = player.getDuration() || 0;
+    $("t-now").textContent = fmt(now);
+    if (total) $("t-total").textContent = fmt(total);
+    $("bar").style.width = total ? `${(now / total) * 100}%` : "0";
+  }
+
+  function updatePlayIcon() {
+    const playing = player && player.getPlayerState && player.getPlayerState() === YT.PlayerState.PLAYING;
+    $("play").textContent = playing ? "❚❚" : "▶";
+  }
+
+  function closePlayer() {
+    clearInterval(ticker);
+    if (player && player.pauseVideo) player.pauseVideo();
+    playerView.hidden = true;
+    browse.hidden = false;
+    if (lastFocused) Glasses.focus(lastFocused);
+  }
+
+  $("play").addEventListener("click", () => {
+    if (!player) return;
+    const playing = player.getPlayerState() === YT.PlayerState.PLAYING;
+    playing ? player.pauseVideo() : player.playVideo();
+  });
+  $("back10").addEventListener("click", () => player && player.seekTo(Math.max(0, player.getCurrentTime() - 10), true));
+  $("fwd10").addEventListener("click", () => player && player.seekTo(player.getCurrentTime() + 10, true));
+  $("mute").addEventListener("click", () => {
+    if (!player) return;
+    player.isMuted() ? player.unMute() : player.mute();
+    $("mute").textContent = player.isMuted() ? "✕" : "♪";
+  });
+
+  // Back: player -> list, list -> hub.
+  Glasses.onBack(() => {
+    if (!playerView.hidden) { closePlayer(); return true; }
+    return false;
+  });
+
+  loadTrending();
+})();

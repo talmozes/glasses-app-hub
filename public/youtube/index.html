@@ -1,0 +1,49 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <title>YouTube</title>
+  <link rel="icon" type="image/png" sizes="96x96" href="/icons/youtube-96.png">
+  <link rel="stylesheet" href="/kit/glasses.css">
+  <link rel="stylesheet" href="./youtube.css">
+  <script src="/kit/nav.js"></script>
+</head>
+<body>
+  <!-- Browse: trending and search results -->
+  <main class="screen" id="browse">
+    <div class="row">
+      <button class="focusable pill active" id="tab-trending" data-autofocus>Trending</button>
+      <button class="focusable pill" id="tab-search">Search</button>
+      <button class="focusable pill" id="tab-home" aria-label="Back to my apps">Apps</button>
+    </div>
+    <div id="search-box" hidden>
+      <input class="input focusable" id="q" type="search" placeholder="Pinch, then speak or write" enterkeyhint="search" autocomplete="off">
+    </div>
+    <div class="cards" id="cards"></div>
+    <p class="message" id="status" hidden></p>
+  </main>
+
+  <!-- Player -->
+  <main class="screen player" id="player-view" hidden>
+    <div class="frame"><div id="player"></div></div>
+    <div class="now">
+      <div class="now-title" id="now-title"></div>
+      <div class="row progress-row">
+        <span id="t-now">0:00</span>
+        <div class="bar"><div class="bar-fill" id="bar"></div></div>
+        <span id="t-total">0:00</span>
+      </div>
+    </div>
+    <div class="row controls">
+      <button class="focusable round" id="back10" aria-label="Back 10 seconds">«</button>
+      <button class="focusable round" id="play" aria-label="Play or pause" data-autofocus>❚❚</button>
+      <button class="focusable round" id="fwd10" aria-label="Forward 10 seconds">»</button>
+      <button class="focusable round" id="mute" aria-label="Mute or unmute">♪</button>
+    </div>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

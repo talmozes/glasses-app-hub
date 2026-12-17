@@ -1,0 +1,13 @@
+{
+  "name": "glasses-app-hub",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Web apps hub for Meta Ray-Ban Display glasses",
+  "scripts": {
+    "dev": "wrangler pages dev",
+    "deploy": "wrangler pages deploy"
+  },
+  "devDependencies": {
+    "wrangler": "^4"
+  }
+}

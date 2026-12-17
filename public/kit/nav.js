@@ -1,0 +1,115 @@
+// Glasses UI kit: spatial navigation for the Neural Band and touch pad.
+// The glasses send ArrowUp/Down/Left/Right, Enter and Escape. There is no
+// cursor, so every control must be reachable by moving focus in a direction.
+//
+// Usage: give controls the class "focusable" (buttons, links, inputs).
+//   Glasses.onBack(fn)   override what Back does (return true if handled)
+//   Glasses.focusFirst() focus the first control on screen
+//   Glasses.onEdge(fn)   called with "left"|"right"|"up"|"down" when there
+//                        is nothing further in that direction (for paging)
+(function () {
+  const DIRS = { ArrowUp: "up", ArrowDown: "down", ArrowLeft: "left", ArrowRight: "right" };
+  let backHandler = null;
+  let edgeHandler = null;
+
+  function visibleControls() {
+    return Array.from(document.querySelectorAll(".focusable")).filter((el) => {
+      if (el.disabled || el.closest("[hidden]")) return false;
+      const r = el.getBoundingClientRect();
+      return r.width > 0 && r.height > 0;
+    });
+  }
+
+  function center(r) {
+    return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
+  }
+
+  // Pick the nearest control in the given direction, preferring ones that
+  // line up with the current control on the other axis.
+  function nextInDirection(from, dir) {
+    const a = from.getBoundingClientRect();
+    const ca = center(a);
+    let best = null;
+    let bestScore = Infinity;
+    for (const el of visibleControls()) {
+      if (el === from) continue;
+      const b = el.getBoundingClientRect();
+      const cb = center(b);
+      const dx = cb.x - ca.x;
+      const dy = cb.y - ca.y;
+      let main, cross;
+      if (dir === "right") { if (b.left < a.right - 4) continue; main = dx; cross = Math.abs(dy); }
+      if (dir === "left") { if (b.right > a.left + 4) continue; main = -dx; cross = Math.abs(dy); }
+      if (dir === "down") { if (b.top < a.bottom - 4) continue; main = dy; cross = Math.abs(dx); }
+      if (dir === "up") { if (b.bottom > a.top + 4) continue; main = -dy; cross = Math.abs(dx); }
+      const score = main + cross * 2;
+      if (score < bestScore) { bestScore = score; best = el; }
+    }
+    return best;
+  }
+
+  function focus(el) {
+    if (!el) return;
+    el.focus({ preventScroll: false });
+    el.scrollIntoView({ block: "nearest", inline: "nearest" });
+  }
+
+  function focusFirst() {
+    const preferred = document.querySelector(".focusable[data-autofocus]");
+    focus(preferred && !preferred.closest("[hidden]") ? preferred : visibleControls()[0]);
+  }
+
+  function goBack() {
+    if (backHandler && backHandler() === true) return;
+    if (location.pathname !== "/" && location.pathname !== "/index.html") {
+      location.href = "/";
+    }
+  }
+
+  document.addEventListener("keydown", (e) => {
+    const active = document.activeElement;
+    const typing = active && (active.tagName === "INPUT" || active.tagName === "TEXTAREA");
+
+    if (e.key === "Escape" || (e.key === "Backspace" && !typing)) {
+      e.preventDefault();
+      if (typing) {
+        // Leave the text field: move focus to the nearest control above it.
+        active.blur();
+        focus(nextInDirection(active, "up") || visibleControls().find((el) => el !== active));
+        return;
+      }
+      goBack();
+      return;
+    }
+
+    const dir = DIRS[e.key];
+    if (dir) {
+      // Inside a text field, left/right move the caret.
+      if (typing && (dir === "left" || dir === "right")) return;
+      e.preventDefault();
+      const current = active && active.classList.contains("focusable") ? active : null;
+      if (!current) { focusFirst(); return; }
+      const next = nextInDirection(current, dir);
+      if (next) focus(next);
+      else if (edgeHandler) edgeHandler(dir);
+      return;
+    }
+
+    if ((e.key === "Enter" || e.key === " ") && active && active.classList.contains("focusable") && !typing) {
+      // Buttons and links already activate on Enter; this covers divs.
+      if (active.tagName !== "BUTTON" && active.tagName !== "A") {
+        e.preventDefault();
+        active.click();
+      }
+    }
+  });
+
+  window.Glasses = {
+    onBack(fn) { backHandler = fn; },
+    onEdge(fn) { edgeHandler = fn; },
+    focusFirst,
+    focus,
+  };
+
+  document.addEventListener("DOMContentLoaded", () => setTimeout(focusFirst, 0));
+})();
