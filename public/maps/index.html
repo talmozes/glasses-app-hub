@@ -111,8 +111,11 @@
   <main class="screen" id="loc-view" hidden>
     <h1 class="subtitle">Location check</h1>
     <dl class="facts" id="loc-facts"></dl>
-    <p class="quiet" id="loc-help">Location comes from your phone through the Meta AI app. Keep this open and walk a few steps.</p>
-    <button class="focusable pill wide" id="compass-btn">Allow compass</button>
+    <p class="quiet" id="loc-help">Location comes from your phone. If it says blocked: allow it in this app's Permissions (app menu), and set the Meta AI app's location on the phone to Always and Precise.</p>
+    <div class="row actions">
+      <button class="focusable pill wide" id="retry-loc-btn">Try location again</button>
+      <button class="focusable pill wide" id="compass-btn">Allow compass</button>
+    </div>
   </main>
 
   <script src="./app.js"></script>

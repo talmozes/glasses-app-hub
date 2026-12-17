@@ -165,10 +165,27 @@
     renderBadge();
     if (current === "loc-view") renderLoc();
   }
+  // The glasses ask for location only from a deliberate action (a pinch on "Turn on location"),
+  // so we start watching by ourselves only when permission was already granted.
+  let watchId = null;
+  let locStarted = false;
   function startLocation() {
-    try { pos = JSON.parse(sessionStorage.getItem("maps.pos")); } catch { pos = null; }
     if (!("geolocation" in navigator)) { locError = "Not supported"; renderBadge(); return; }
-    navigator.geolocation.watchPosition(onFix, onFixError, { enableHighAccuracy: true });
+    if (watchId != null) navigator.geolocation.clearWatch(watchId);
+    locStarted = true;
+    locError = "";
+    renderBadge();
+    // A one-shot read first: on the glasses it is the call that raises the permission prompt.
+    navigator.geolocation.getCurrentPosition(onFix, onFixError, { timeout: 20000 });
+    watchId = navigator.geolocation.watchPosition(onFix, onFixError, { enableHighAccuracy: true });
+    localStorage.setItem("maps.locOn", "1");
+  }
+  async function initLocation() {
+    try { pos = JSON.parse(sessionStorage.getItem("maps.pos")); } catch { pos = null; }
+    let state = "";
+    try { state = (await navigator.permissions.query({ name: "geolocation" })).state; } catch {}
+    if (state === "granted" || (!state && localStorage.getItem("maps.locOn"))) startLocation();
+    else renderBadge();
   }
   function freshPos() { return pos && Date.now() - pos.at < 120_000 ? pos : null; }
   function renderBadge() {
@@ -176,6 +193,7 @@
     b.classList.remove("ok", "bad");
     if (freshPos()) { b.classList.add("ok"); $("loc-text").textContent = `±${Math.round(pos.acc)} m`; }
     else if (locError) { b.classList.add("bad"); $("loc-text").textContent = `Location ${locError.toLowerCase()}`; }
+    else if (!locStarted) { b.classList.add("bad"); $("loc-text").textContent = "Turn on location"; }
     else $("loc-text").textContent = "Locating…";
   }
 
@@ -204,7 +222,7 @@
   function renderLoc() {
     const p = pos;
     const rows = [
-      ["Status", freshPos() ? "Located" : locError || "Waiting…"],
+      ["Status", freshPos() ? "Located" : locError || (locStarted ? "Waiting…" : "Off")],
       ["Updates", String(fixes)],
       ["Accuracy", p ? `±${Math.round(p.acc)} m` : "–"],
       ["Position", p ? `${p.lat.toFixed(5)}, ${p.lng.toFixed(5)}` : "–"],
@@ -327,6 +345,7 @@
     if (target !== place) return;
     if (!from) {
       for (const b of document.querySelectorAll(".mode .t")) b.textContent = "No location";
+      $("place-sub").textContent = locStarted ? "Waiting for your location…" : "Go back and pinch “Turn on location”";
       return;
     }
     renderPlaceSub();
@@ -677,7 +696,11 @@
   $("work-tile").addEventListener("click", () => goPlace(store.work, "Work"));
   $("saved-tile").addEventListener("click", () => openList("Saved", store.saved, store.saved.length ? "" : "Nothing saved yet. Open a place and pick Save.", false));
   $("recent-tile").addEventListener("click", () => openList("Recent", store.recent, store.recent.length ? "" : "No recent places yet.", false));
-  $("loc-badge").addEventListener("click", () => { open("loc-view"); renderLoc(); Glasses.focus($("compass-btn")); });
+  $("loc-badge").addEventListener("click", () => {
+    if (!locStarted) { startLocation(); return; }
+    open("loc-view"); renderLoc(); Glasses.focus($("retry-loc-btn"));
+  });
+  $("retry-loc-btn").addEventListener("click", () => { startLocation(); renderLoc(); });
   $("compass-btn").addEventListener("click", () => { askCompass(); $("compass-btn").textContent = "Compass on"; });
   setInterval(() => { renderBadge(); if (current === "loc-view") renderLoc(); }, 5000);
 
@@ -689,6 +712,6 @@
   fillIcons(document);
   history.replaceState({ view: "home-view" }, "");
   renderHome();
-  startLocation();
+  initLocation();
   startCompass();
 })();
