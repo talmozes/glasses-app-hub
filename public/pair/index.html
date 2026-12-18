@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <meta name="robots" content="noindex">
-  <title>Pair glasses with WhatsApp</title>
+  <title>Pair your glasses</title>
   <style>
     body { margin: 0; min-height: 100vh; display: flex; align-items: center; justify-content: center; background: #0b1014; color: #f2f6f8; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
     main { max-width: 560px; padding: 32px; text-align: center; }
@@ -17,7 +17,7 @@
 <body>
   <main>
     <h1>Pair your glasses</h1>
-    <p>On the glasses, open WhatsApp, select the code box and say or write this code.</p>
+    <p>On the glasses, open WhatsApp, Maps, Mail, ParCool or Bon App, select the code box and say or write this code. One code works for all of them.</p>
     <div class="code" id="code" aria-live="polite">…</div>
     <p class="small" id="left"></p>
     <p class="small">Each pairing lasts 180 days. A new code appears every 5 minutes.</p>
@@ -26,7 +26,7 @@
     let expires = 0;
     async function load() {
       try {
-        const res = await fetch("/api/whatsapp-pair/code", { credentials: "same-origin" });
+        const res = await fetch("/api/pair/code", { credentials: "same-origin" });
         if (!res.ok) throw new Error(res.status === 401 ? "Sign in again: reload this page." : `Error ${res.status}`);
         const data = await res.json();
         const c = data.code;

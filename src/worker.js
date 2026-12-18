@@ -1,7 +1,8 @@
 // Worker entry: serves the static apps in public/ and the /api routes.
 //
 //   /api/whatsapp/*               WhatsApp app (see src/whatsapp.js; paired devices only)
-//   /api/whatsapp-pair/code       pairing code for the laptop page (behind Cloudflare Access)
+//   /api/pair/code                pairing code for the laptop page /pair (behind Cloudflare Access);
+//                                 /api/whatsapp-pair/code is the old name, kept as an alias
 //   /api/maps/*                   Maps app (see src/maps.js; secret MAPS_API_KEY)
 //   /api/maps-setup/*             laptop import of saved Google places (src/places.js; Access only)
 //   /api/mail/*                   Mail app: Tal's Google accounts (src/mail.js; paired devices only)
@@ -155,9 +156,16 @@ export default {
       url.hostname = url.hostname.slice(4);
       return Response.redirect(url.toString(), 301);
     }
+    // The pairing page started as /whatsapp-pair; it now serves every app at /pair.
+    // Old links still work. Both paths must stay behind Cloudflare Access.
+    if (url.pathname === "/whatsapp-pair" || url.pathname.startsWith("/whatsapp-pair/")) {
+      return Response.redirect(new URL("/pair/", url).toString(), 301);
+    }
     if (!url.pathname.startsWith("/api/")) return env.ASSETS.fetch(request);
-    if (url.pathname.startsWith("/api/whatsapp-pair/")) {
-      return handlePairing(request, env, url.pathname.slice("/api/whatsapp-pair/".length));
+    for (const prefix of ["/api/pair/", "/api/whatsapp-pair/"]) {
+      if (url.pathname.startsWith(prefix)) {
+        return handlePairing(request, env, url.pathname.slice(prefix.length));
+      }
     }
     if (url.pathname.startsWith("/api/whatsapp/")) {
       return handleWhatsApp(request, env, url.pathname.slice("/api/whatsapp/".length));
