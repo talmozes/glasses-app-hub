@@ -97,8 +97,9 @@
 
   <!-- 6. Guidance: you on the map, the route, the next instruction -->
   <main class="screen full" id="guide-view" hidden>
-    <img class="full-map" id="g-map" alt="Map around you">
+    <div class="g-rot" id="g-rot"><img id="g-map" alt="Map around you"></div>
     <span class="me" id="g-me"></span>
+    <p class="dim-hint" id="g-dim-hint">Pinch to show the map</p>
     <div class="g-card">
       <div class="maneuver">
         <span class="arrow" id="g-arrow"></span>
@@ -112,7 +113,8 @@
     <div class="g-foot">
       <span class="eta" id="g-eta"></span>
       <div class="row">
-        <button class="focusable pill" id="g-voice-btn">Voice on</button>
+        <button class="focusable pill" id="g-dim-btn">Dark</button>
+        <button class="focusable pill" id="g-voice-btn">Voice</button>
         <button class="focusable pill" id="g-map-btn">Route</button>
       </div>
     </div>

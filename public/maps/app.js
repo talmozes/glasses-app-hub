@@ -159,9 +159,28 @@
   let compass = null;      // degrees from north, from the phone/glasses orientation sensor
   let compassSource = "";
 
+  // Direction of travel (not where your head points): GPS course when moving, else the bearing
+  // between fixes once you've moved far enough for it to mean something.
+  let course = null;
+  let courseFrom = null;
+  function bearing(a, b) {
+    const y = Math.sin(rad(b.lng - a.lng)) * Math.cos(rad(b.lat));
+    const x = Math.cos(rad(a.lat)) * Math.sin(rad(b.lat)) - Math.sin(rad(a.lat)) * Math.cos(rad(b.lat)) * Math.cos(rad(b.lng - a.lng));
+    return (Math.atan2(y, x) * 180 / Math.PI + 360) % 360;
+  }
+  function updateCourse(p) {
+    if (p.heading != null && !Number.isNaN(p.heading) && (p.speed || 0) > 1.5) { course = p.heading; courseFrom = p; return; }
+    if (!courseFrom) { courseFrom = p; return; }
+    if (dist(courseFrom, p) >= Math.max(12, Math.min(40, (p.acc || 0) * 0.6))) { course = bearing(courseFrom, p); courseFrom = p; }
+  }
+  let resumedAt = 0;      // when the display came back on; fixes older than that are stale
+
   function onFix(p) {
     const c = p.coords;
+    const stale = resumedAt && p.timestamp && p.timestamp < resumedAt;
     pos = { lat: c.latitude, lng: c.longitude, acc: c.accuracy, heading: c.heading, speed: c.speed, at: Date.now() };
+    if (stale) return;
+    updateCourse(pos);
     fixes++;
     locError = "";
     sessionStorage.setItem("maps.pos", JSON.stringify(pos));
@@ -640,6 +659,7 @@
       rerouting: false,
       reroutedAt: 0,
       spoken: new Set(),
+      dim: $("guide-view").classList.contains("dim"),   // a reroute keeps the display dark
     };
   }
   // ---------- voice ----------
@@ -732,7 +752,7 @@
     if (toEnd <= now) cue(`${g.i}:now`, `${cap(phrase)} now.`);
   }
   function renderVoiceBtn() {
-    $("g-voice-btn").textContent = voiceOn ? "Voice on" : "Voice off";
+    $("g-voice-btn").textContent = voiceOn ? "Voice" : "Muted";
     $("g-voice-btn").classList.toggle("on", voiceOn);
   }
   $("g-voice-btn").addEventListener("click", () => {
@@ -748,14 +768,16 @@
     renderVoiceBtn();
     say("Starting route.");   // inside the pinch, so the glasses allow sound afterwards
     $("guide-view").classList.toggle("drive", mode === "drive");
-    $("guide-view").classList.remove("arrived");
+    $("guide-view").classList.remove("arrived", "dim");
+    guide.dim = false;
     $("g-map").removeAttribute("src");
+    keepAwake();
     open("guide-view");
     if (mode !== "drive") Glasses.focus($("g-map-btn"));
     else document.activeElement && document.activeElement.blur();
     onGuideFix();
   }
-  function stopGuide() { guide = null; }
+  function stopGuide() { guide = null; releaseAwake(); }
 
   async function reroute(from) {
     if (guide.rerouting || Date.now() - guide.reroutedAt < 30_000) return;
@@ -884,35 +906,83 @@
     const lm = g.lastMap;
     const moveBy = mode === "drive" ? 150 : 25;
     const moved = lm ? dist(lm.pos, here) : 0;
-    if (!lm || (lm.i !== g.i || moved > moveBy) && (Date.now() - lm.at > 8_000 || moved > 4 * moveBy)) {
+    if (!g.dim && (!lm || (lm.i !== g.i || moved > moveBy) && (Date.now() - lm.at > 8_000 || moved > 4 * moveBy))) {
       g.lastMap = { pos: here, i: g.i, at: Date.now() };
-      const zoom = mode === "drive" ? 16 : 17;
-      $("g-map").src = `/api/maps/map?w=600&h=600&center=${ll(here)}&zoom=${zoom}&path=${encodeURIComponent(g.route.polyline)}&to=${ll(place)}`;
+      // 640×640 at scale 2 and one zoom level out: a 1280 px image with the same detail as zoom 17
+      // (16 driving) at 1:1, big enough to turn without showing its corners.
+      const zoom = (mode === "drive" ? 16 : 17) - 1;
+      $("g-map").src = `/api/maps/map?w=640&h=640&scale=2&center=${ll(here)}&zoom=${zoom}&path=${encodeURIComponent(g.route.polyline)}&to=${ll(place)}`;
       // The map is centred on where you were when it was drawn; keep the marker on you.
     }
     placeMe(here);
     renderArrowHeading();
   }
   // Pixel offset of `here` from the map's centre at the map's zoom (Web Mercator).
+  // You stay at (300, 390), arrow up; the map moves and turns under you so the way you're going
+  // is up (north up until we know which way you're moving).
+  let shownAngle = 0;     // unwrapped, so the turn animates the short way round
   function placeMe(here) {
     const lm = guide && guide.lastMap;
-    const me = $("g-me");
     if (!lm) return;
-    const zoom = mode === "drive" ? 16 : 17;
+    const zoom = mode === "drive" ? 16 : 17;   // image pixels per degree equal zoom 17 (16) at 1:1
     const scale = 256 * 2 ** zoom;
     const x = (p) => ((p.lng + 180) / 360) * scale;
     const y = (p) => { const s = Math.sin(rad(p.lat)); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * scale; };
-    const dx = Math.max(-280, Math.min(280, x(here) - x(lm.pos)));
-    const dy = Math.max(-280, Math.min(280, y(here) - y(lm.pos)));
-    me.style.left = `${300 + dx}px`;
-    me.style.top = `${300 + dy}px`;
+    const mx = 640 + Math.max(-600, Math.min(600, x(here) - x(lm.pos)));
+    const my = 640 + Math.max(-600, Math.min(600, y(here) - y(lm.pos)));
+    const want = travelHeading(here);
+    if (want != null) {
+      let d = ((want - shownAngle) % 360 + 540) % 360 - 180;
+      shownAngle += d;
+    }
+    const rot = $("g-rot");
+    rot.style.transformOrigin = `${mx}px ${my}px`;
+    rot.style.transform = `translate(${300 - mx}px, ${390 - my}px) rotate(${-shownAngle}deg)`;
+  }
+  function travelHeading(here) {
+    if (course != null) return course;
+    // Not moving yet: point along the route from where you are.
+    const g = guide, cur = g && g.steps[g.i];
+    if (cur && cur.pts && cur.pts.length > 1) return bearing(cur.pts[0], cur.pts[cur.pts.length - 1]);
+    return null;
   }
   function renderArrowHeading() {
     const me = $("g-me");
-    const h = heading();
-    me.classList.toggle("no-heading", h == null);
-    me.style.transform = h == null ? "" : `rotate(${Math.round(h)}deg)`;
+    const known = course != null || (guide && guide.steps.length);
+    me.classList.toggle("no-heading", !known);
+    me.style.transform = "";
   }
+
+  // ---------- display dark / off ----------
+  // The glasses pause web apps while the display is off, so nothing (voice included) can run then.
+  // "Dark" keeps the app running with nothing lit; a wake lock asks the display not to time out.
+  let wakeLock = null;
+  async function keepAwake() {
+    try { if (guide && navigator.wakeLock && !wakeLock) { wakeLock = await navigator.wakeLock.request("screen"); wakeLock.addEventListener("release", () => { wakeLock = null; }); } } catch {}
+  }
+  function releaseAwake() { try { wakeLock && wakeLock.release(); } catch {} wakeLock = null; }
+  function setDim(on) {
+    if (!guide) return;
+    guide.dim = on;
+    $("guide-view").classList.toggle("dim", on);
+    if (on) { if (document.activeElement) document.activeElement.blur(); }
+    else { guide.lastMap = null; onGuideFix(); if (mode !== "drive") Glasses.focus($("g-dim-btn")); }
+  }
+  $("g-dim-btn").addEventListener("click", () => setDim(true));
+  // While dark, any pinch or swipe brings the map back. Driving has no buttons: a pinch toggles dark.
+  document.addEventListener("keydown", (e) => {
+    if (current !== "guide-view" || !guide) return;
+    if (guide.dim && e.key !== "Escape") { e.preventDefault(); e.stopImmediatePropagation(); setDim(false); return; }
+    if (mode === "drive" && e.key === "Enter") { e.preventDefault(); e.stopImmediatePropagation(); setDim(true); }
+  }, true);
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible" || !guide) return;
+    // Back from a paused display: drop what was queued, wait for a fresh position.
+    resumedAt = Date.now();
+    if (window.speechSynthesis) window.speechSynthesis.cancel();
+    keepAwake();
+    try { navigator.geolocation.getCurrentPosition(onFix, () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }); } catch {}
+  });
 
   $("g-map-btn").addEventListener("click", () => {
     // The whole route; Back returns to guidance, which keeps running meanwhile.
