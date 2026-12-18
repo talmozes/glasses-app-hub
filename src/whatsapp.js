@@ -5,12 +5,13 @@
 //   GET  /api/whatsapp/media/<messageId>
 //   POST /api/whatsapp/send   {chatId, text, clientId}
 //   POST /api/whatsapp/pair   {code}         glasses: trade a pairing code for a device cookie
-//   GET  /api/whatsapp-pair/code             laptop: show the current pairing code (Access only)
+//   GET  /api/pair/code                      laptop: show the current pairing code (Access only;
+//                                            old alias /api/whatsapp-pair/code)
 //
 // Private messages on a public domain. The glasses can't sign in to Cloudflare Access: its
 // login lives on <team>.cloudflareaccess.com and the glasses won't leave this site. So:
-// - Cloudflare Access protects only the laptop pairing page (/whatsapp-pair and
-//   /api/whatsapp-pair). Signed in there, Tal sees a 10-digit code that changes every 5 minutes.
+// - Cloudflare Access protects only the laptop pairing page (/pair and /api/pair, plus the
+//   old /whatsapp-pair and /api/whatsapp-pair). Signed in there, Tal sees a 10-digit code that changes every 5 minutes.
 // - He types or speaks it once on the glasses; the Worker checks it and sets a signed,
 //   HttpOnly device cookie (180 days). Every /api/whatsapp call needs that cookie or a valid
 //   Access token, and fails closed otherwise.
