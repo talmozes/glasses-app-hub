@@ -173,13 +173,10 @@
     if (!courseFrom) { courseFrom = p; return; }
     if (dist(courseFrom, p) >= Math.max(12, Math.min(40, (p.acc || 0) * 0.6))) { course = bearing(courseFrom, p); courseFrom = p; }
   }
-  let resumedAt = 0;      // when the display came back on; fixes older than that are stale
 
   function onFix(p) {
     const c = p.coords;
-    const stale = resumedAt && p.timestamp && p.timestamp < resumedAt;
     pos = { lat: c.latitude, lng: c.longitude, acc: c.accuracy, heading: c.heading, speed: c.speed, at: Date.now() };
-    if (stale) return;
     updateCourse(pos);
     fixes++;
     locError = "";
@@ -265,6 +262,7 @@
       ["Last fix", p ? `${Math.round((Date.now() - p.at) / 1000)} s ago` : "–"],
       ["GPS heading", p && p.heading != null ? `${Math.round(p.heading)}°` : "none"],
       ["Speed", p && p.speed != null ? `${(p.speed * 3.6).toFixed(1)} km/h` : "none"],
+      ["Map turned to", lastTurn ? `${lastTurn.text}, ${Math.round((Date.now() - lastTurn.at) / 60000)} min ago` : "not guided yet"],
       ["Compass", compass != null ? `${Math.round(compass)}° (${compassSource})` : "none"],
       ["Permission", permState || "unknown"],
       ["Last error", lastErr || "none"],
@@ -935,15 +933,35 @@
       let d = ((want - shownAngle) % 360 + 540) % 360 - 180;
       shownAngle += d;
     }
+    lastTurn = { text: headingSource ? `${Math.round(((shownAngle % 360) + 360) % 360)}° (${headingSource})` : "north (no direction yet)", at: Date.now() };
     const rot = $("g-rot");
     rot.style.transformOrigin = `${mx}px ${my}px`;
     rot.style.transform = `translate(${300 - mx}px, ${390 - my}px) rotate(${-shownAngle}deg)`;
   }
+  // On the route: the direction of the stretch of road you're on (steady, turns as the road turns).
+  // Off it: your course from GPS or from successive fixes.
+  let headingSource = "";
+  let lastTurn = null;    // shown on the Location check screen
+  function routeBearing(here) {
+    const g = guide;
+    if (!g) return null;
+    let best = Infinity, bb = null;
+    for (const k of [g.i, g.i + 1]) {
+      const pts = g.steps[k] && g.steps[k].pts;
+      if (!pts) continue;
+      for (let j = 0; j + 1 < pts.length; j++) {
+        if (dist(pts[j], pts[j + 1]) < 1) continue;
+        const d = segDist(here, pts[j], pts[j + 1]);
+        if (d < best) { best = d; bb = bearing(pts[j], pts[j + 1]); }
+      }
+    }
+    return best <= Math.max(40, (here.acc || 0) * 1.5) ? bb : null;
+  }
   function travelHeading(here) {
-    if (course != null) return course;
-    // Not moving yet: point along the route from where you are.
-    const g = guide, cur = g && g.steps[g.i];
-    if (cur && cur.pts && cur.pts.length > 1) return bearing(cur.pts[0], cur.pts[cur.pts.length - 1]);
+    const rb = routeBearing(here);
+    if (rb != null) { headingSource = "route"; return rb; }
+    if (course != null) { headingSource = "movement"; return course; }
+    headingSource = "";
     return null;
   }
   function renderArrowHeading() {
@@ -978,7 +996,6 @@
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible" || !guide) return;
     // Back from a paused display: drop what was queued, wait for a fresh position.
-    resumedAt = Date.now();
     if (window.speechSynthesis) window.speechSynthesis.cancel();
     keepAwake();
     try { navigator.geolocation.getCurrentPosition(onFix, () => {}, { enableHighAccuracy: true, maximumAge: 0, timeout: 15000 }); } catch {}
