@@ -56,7 +56,7 @@ Worker secret `MAPS_API_KEY`, restricted in Google Cloud to those three APIs; it
   with the same 10-digit code as WhatsApp (cookie `maps_device`, path `/api/maps`).
 - Location blocked on the glasses although the phone allows it: restart the Meta AI app on the phone.
   Ask for location only from a pinch, never on page load.
-- Guidance map is heading-up: direction of travel from GPS course or the bearing between fixes
+- Guidance map is heading-up: direction of the route segment you are on; off route, GPS course or the bearing between fixes
   (not the compass, which follows your head). The glasses pause web apps while the display is off,
   so no voice then; the "Dark" button (a pinch, when driving) blanks the screen and keeps guiding.
 
