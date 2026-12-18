@@ -76,9 +76,9 @@
 .g-foot { position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 0 0 18px; border-radius: 22px; background: rgba(0, 0, 0, 0.88); border: 2px solid #1f2b30; }
 .eta { font-size: 22px; }
 .eta b { font-weight: 700; }
-#g-map-btn, #g-voice-btn { min-height: 88px; padding: 0 22px; display: flex; align-items: center; background: #000; }
+#g-map-btn, #g-voice-btn, #g-dim-btn { min-height: 88px; padding: 0 16px; white-space: nowrap; display: flex; align-items: center; background: #000; }
 #g-voice-btn.on { color: var(--go); }
-#guide-view.drive #g-map-btn, #guide-view.drive #g-voice-btn { display: none; }
+#guide-view.drive #g-map-btn, #guide-view.drive #g-voice-btn, #guide-view.drive #g-dim-btn { display: none; }
 #guide-view.drive .g-foot { padding: 22px 18px; justify-content: center; }
 #guide-view.arrived .arrow { color: var(--go); }
 
@@ -88,3 +88,14 @@
 .list .big-btn { flex: none; }
 .big-btn.primary { border-color: var(--accent); }
 #loc-view .pill.wide { flex: 1; min-height: 88px; }
+
+/* Guidance map: 1280 px (Static Maps scale 2, one zoom out = same detail as before), turned so
+   your direction of travel is up, with you at (300, 390). The app sets the transform. */
+#guide-view { overflow: hidden; }
+.g-rot { position: absolute; left: 0; top: 0; width: 1280px; height: 1280px; background: #000; transition: transform 0.8s ease-out; will-change: transform; }
+.g-rot img { display: block; width: 1280px; height: 1280px; }
+#guide-view .me { left: 300px; top: 390px; }
+/* Dark: nothing lit (black is see-through), guidance and voice keep running. */
+.dim-hint { display: none; position: absolute; left: 0; right: 0; bottom: 18px; margin: 0; text-align: center; color: #3a3a3a; font-size: 22px; }
+#guide-view.dim > :not(.dim-hint) { visibility: hidden; }
+#guide-view.dim .dim-hint { display: block; }

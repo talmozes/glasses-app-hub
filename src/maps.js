@@ -196,7 +196,7 @@ export function staticMapUrl(env, params) {
   const w = Math.min(640, Math.max(100, Number(params.get("w")) || 600));
   const h = Math.min(640, Math.max(100, Number(params.get("h")) || 600));
   url.searchParams.set("size", `${w}x${h}`);
-  url.searchParams.set("scale", "1");
+  url.searchParams.set("scale", params.get("scale") === "2" ? "2" : "1");
   url.searchParams.set("format", "png");
   for (const s of DARK_STYLE) url.searchParams.append("style", s);
   const path = params.get("path") || "";
