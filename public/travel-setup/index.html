@@ -40,10 +40,17 @@
 
     <h2>Flights</h2>
     <div class="scroll"><table>
-      <thead><tr><th>Flight</th><th>Date</th><th>Seat</th><th>Boarding</th><th>Found in</th><th></th></tr></thead>
-      <tbody id="trips"><tr><td colspan="6">Loading…</td></tr></tbody>
+      <thead><tr><th>Flight</th><th>Date</th><th>Booking</th><th>Seat</th><th>Boarding</th><th>Found in</th><th></th></tr></thead>
+      <tbody id="trips"><tr><td colspan="7">Loading…</td></tr></tbody>
     </table></div>
-    <p class="small">Seat and boarding time save when you leave the box. Hide a flight the scan got wrong; a rescan won't bring it back.</p>
+    <p class="small">Seat and boarding time save when you leave the box. Hide a flight the scan got wrong; a rescan won't bring it back. Flights cancelled or changed by a later email are greyed out and stay off the glasses.</p>
+
+    <h2>Your name on tickets</h2>
+    <form class="row" id="pax">
+      <label>As airlines write it (SURNAME/FIRST)<input id="p-name" placeholder="SMITH/JOHN" size="22"></label>
+      <button type="submit">Save</button>
+    </form>
+    <p class="small" id="p-note">Emails about other passengers on your bookings are skipped, so their seats don't replace yours. Saving scans again.</p>
 
     <h2>Add a flight by hand</h2>
     <form class="row" id="add">
@@ -84,12 +91,18 @@
         if (d.errors && d.errors.length) flash(`Some accounts couldn't be read: ${d.errors.join("; ")}`);
         const body = $("trips");
         body.replaceChildren();
-        if (!d.trips.length) { const tr = document.createElement("tr"); tr.append(cell("No upcoming flights found yet.")); tr.firstChild.colSpan = 6; body.append(tr); }
+        if (!d.trips.length) { const tr = document.createElement("tr"); tr.append(cell("No upcoming flights found yet.")); tr.firstChild.colSpan = 7; body.append(tr); }
+        $("p-name").value = d.passenger || "";
+        $("p-name").placeholder = d.traveller || "SMITH/JOHN";
+        $("p-note").textContent = `Emails about other passengers on your bookings are skipped, so their seats don't replace yours.${d.traveller && !d.passenger ? ` Guessed from your emails: ${d.traveller}.` : ""} Saving scans again.`;
         for (const t of d.trips) {
           const tr = document.createElement("tr");
           if (t.hidden) tr.className = "hidden";
           tr.append(cell(`${t.flight}${t.from && t.to ? ` ${t.from} → ${t.to}` : ""}`));
           tr.append(cell(`${t.date}${t.time ? ` ${t.time}` : ""}`));
+          const bk = cell(t.pnr || "");
+          if (t.dropped) { const why = document.createElement("div"); why.className = "live"; why.textContent = t.dropped === "cancelled" ? "Cancelled" : "Changed in a later email"; bk.append(why); }
+          tr.append(bk);
           const s = document.createElement("td"); s.append(input(t.seat, "s", "", (v) => call("edit", { id: t.id, seat: v }))); tr.append(s);
           const b = document.createElement("td"); b.append(input(t.boarding, "", "time", (v) => call("edit", { id: t.id, boarding: v }))); tr.append(b);
           const src = cell(t.found === "added by hand" ? "Added by hand" : t.subject || t.found); src.dir = "auto"; tr.append(src);
@@ -103,6 +116,7 @@
             } catch (e) { liveOut.textContent = e.message; }
           }), " ");
           if (t.manual) act.append(btn("Remove", async () => { await call("remove", { id: t.id }); load(); }));
+          else if (t.dropped) act.append(btn(t.kept ? "Hide" : "Show", async () => { await call("edit", { id: t.id, keep: !t.kept }); load(); }));
           else act.append(btn(t.hidden ? "Show" : "Hide", async () => { await call("edit", { id: t.id, hidden: !t.hidden }); load(); }));
           act.append(liveOut);
           tr.append(act);
@@ -118,6 +132,10 @@
       try { const r = await call("scan", {}); flash(`Scan done: ${r.found} flight${r.found === 1 ? "" : "s"} in your mail.`, true); } catch (e) { flash(e.message); }
       $("scan").disabled = false; $("scan").textContent = "Scan Gmail now";
       load();
+    });
+    $("pax").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try { await call("settings", { passenger: $("p-name").value }); await call("scan", {}); flash("Saved and scanned again.", true); load(); } catch (err) { flash(err.message); }
     });
     $("add").addEventListener("submit", async (e) => {
       e.preventDefault();

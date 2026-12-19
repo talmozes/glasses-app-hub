@@ -19,6 +19,7 @@
 //   POST /api/travel-setup/add       {flight, date, time?, seat?, boarding?}
 //   POST /api/travel-setup/edit      {id, seat?, boarding?, hidden?}
 //   POST /api/travel-setup/remove    {id}  (only a flight added by hand)
+//   POST /api/travel-setup/settings  {passenger}  the traveller's name as on tickets (SURNAME/FIRST)
 //   GET  /api/travel-setup/live?id=  live status, to check the FlightAware key
 //
 // Settings: FLIGHTAWARE_API_KEY (secret), the Mail settings (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET),
@@ -38,6 +39,8 @@ const DAY = 86400_000;
 
 // Searches each inbox for mail about flights (English and Hebrew), leaving out promotions.
 export const GMAIL_QUERY = 'newer_than:300d -category:promotions {flight flights boarding itinerary e-ticket eticket "booking confirmation" "check-in" "boarding pass" טיסה טיסות "כרטיס עלייה" "כרטיס טיסה"}';
+// Cancellations too, wherever Gmail filed them (El Al sends them from its marketing address).
+export const CANCEL_QUERY = 'newer_than:300d {subject:cancel subject:cancelled subject:canceled subject:cancellation subject:ביטול subject:בוטל subject:refund} {flight ticket booking טיסה כרטיס הזמנה}';
 
 function json(body, status = 200) {
   return new Response(JSON.stringify(body), {
@@ -87,7 +90,7 @@ function withYear(mo, d, y, received) {
 
 // The first date in a piece of text, in the formats airline mail uses. Numeric dates are read
 // day-first (Israel, Europe) unless that can't be a date.
-export function findDate(text, received) {
+export function findDate(text, received, last = false) {
   const t = String(text);
   const found = [];
   const add = (index, value) => { if (value) found.push({ index, value }); };
@@ -103,7 +106,7 @@ export function findDate(text, received) {
     add(m.index, validDate(y, b, a) || validDate(y, a, b));
   }
   found.sort((x, y) => x.index - y.index);
-  return found.length ? found[0] : null;
+  return found.length ? found[last ? found.length - 1 : 0] : null;
 }
 
 const hhmm = (s) => {
@@ -174,6 +177,15 @@ const KNOWN = new RegExp(`\\b(${AIRLINES.join("|")})\\s?(\\d{1,4})\\b`, "g");
 const ROUTE = /\b([A-Z]{3})\s*(?:→|->|–|—|-|>|✈|to)\s*([A-Z]{3})\b/;
 
 // The text of an email -> flights it mentions (flight number + date), and the details it gives.
+// "Booking code : YWQHEF", "booking number YVUQ7T", "Booking ref: FB8NWF" -> the code.
+export function pnrIn(text) {
+  const re = /(?:booking\s*(?:reference|ref\.?|code|number)|confirmation\s*(?:code|number|#)|reservation\s*(?:code|number)|record locator|\bPNR|קוד הזמנה|מספר הזמנה|אסמכתא)\s*:?\s*#?\s*([A-Za-z0-9]{6})\b/gi;
+  for (const m of String(text || "").matchAll(re)) {
+    if (/^[A-Z0-9]{6}$/.test(m[1]) && /[A-Z]/.test(m[1])) return m[1];
+  }
+  return "";
+}
+
 export function fromText(text, received) {
   const t = String(text || "").replace(/\u00a0/g, " ").slice(0, 80_000);
   const hits = new Map();
@@ -182,55 +194,125 @@ export function fromText(text, received) {
     if (!flight) return;
     // The date that goes with it: the first one after it (a few lines), else just before it.
     const after = findDate(t.slice(index, index + 260), received);
-    const before = after ? null : findDate(t.slice(Math.max(0, index - 160), index), received);
+    const before = after ? null : findDate(t.slice(Math.max(0, index - 160), index), received, true);
     const d = after || before;
-    if (!d) return;
+    // A date before the email arrived isn't the flight (it's the booking or issue date).
+    if (!d || (received && Date.parse(d.value) < received - DAY)) return;
     const key = `${flight}-${d.value}`;
     if (hits.has(key)) return;
+    // Departure time: between the flight number and the date (El Al: "LY316 14:20 23Dec2026"),
+    // else just after the date (Virgin: "08 JAN LHR 11:50").
+    const between = after ? t.slice(index, index + after.index) : "";
     const near = after ? t.slice(index + after.index, index + after.index + 90) : "";
-    const time = (/(?:^|\D)(\d{1,2}:\d{2})(?!\d)/.exec(near) || [])[1];
+    const timeRe = /(?:^|\D)(\d{1,2}:\d{2})(?!\d)/;
+    const time = (timeRe.exec(between) || timeRe.exec(near) || [])[1];
     const route = ROUTE.exec(t.slice(index, index + 260)) || ROUTE.exec(t.slice(Math.max(0, index - 200), index));
-    hits.set(key, { flight, date: d.value, time: hhmm(time), from: route ? route[1] : "", to: route ? route[2] : "" });
+    hits.set(key, { flight, date: d.value, time: hhmm(time), from: route ? route[1] : "", to: route ? route[2] : "", index });
   };
-  for (const m of t.matchAll(/\b(?:flight|flt|vol|flug|טיסה|טיסת)\s*(?:no\.?|number|nr\.?|#|מספר)?\s*:?\s*([A-Z][A-Z0-9]|[0-9][A-Z])\s?(\d{1,4})\b/gi)) {
-    note(m[1].toUpperCase(), m[2], m.index);
-  }
-  for (const m of t.matchAll(KNOWN)) note(m[1], m[2], m.index);
-  const flights = [...hits.values()];
+  // Every mention, in order: the first mention of a flight is the one with its details.
+  const mentions = [
+    ...[...t.matchAll(/\b(?:flight|flt|vol|flug|טיסה|טיסת)\s*(?:no\.?|number|nr\.?|#|מספר)?\s*:?\s*([A-Z][A-Z0-9]|[0-9][A-Z])\s?(\d{1,4})\b/gi)].map((m) => [m[1].toUpperCase(), m[2], m.index]),
+    ...[...t.matchAll(KNOWN)].map((m) => [m[1], m[2], m.index]),
+  ].sort((a, b) => a[2] - b[2]);
+  for (const [code, num, index] of mentions) note(code, num, index);
+  const flights = [...hits.values()].sort((x, y) => x.index - y.index);
   if (!flights.length) return [];
 
-  const seat = (/\b(?:seat|seats|מושב)\s*(?:number|no\.?|:)?\s*:?\s*(\d{1,2}[A-K])\b/i.exec(t) || [])[1];
-  const boarding = (/(?:boarding(?:\s*time)?|board(?:s|ing)? at|שעת עלי(?:י)?ה|עלי(?:י)?ה למטוס)\s*:?\s*(\d{1,2}[:.]\d{2})/i.exec(t) || [])[1];
-  const gate = (/\bgate\s*:?\s*([A-Z]?\d{1,3}[A-Z]?)\b/i.exec(t) || [])[1];
-  const terminal = (/\bterminal\s*:?\s*([0-9A-Z]{1,2})\b/i.exec(t) || [])[1];
-  const pnrMatch = /(?:booking\s*(?:reference|ref\.?|code|number)|confirmation\s*(?:code|number|#)|reservation\s*(?:code|number)|record locator|\bPNR|קוד הזמנה|מספר הזמנה|אסמכתא)\s*:?\s*#?\s*([A-Za-z0-9]{6})\b/i.exec(t);
-  const pnr = pnrMatch && /^[A-Z0-9]{6}$/.test(pnrMatch[1]) && /[A-Z]/.test(pnrMatch[1]) ? pnrMatch[1] : "";
-  // Seat, boarding time and gate are only trusted when the email is about one flight.
+  const SEAT = /\b(?:seat|seats|מושב)\s*(?:number|no\.?)?\s*:?\s*(\d{1,2}[A-K])(?![A-Z0-9])/i;
+  const BOARD = /(?:boarding(?:\s*time)?|board(?:s|ing)? at|שעת עלי(?:י)?ה|עלי(?:י)?ה למטוס)\s*:?\s*(\d{1,2}[:.]\d{2})/i;
+  const GATE = /\bgate\s*:?\s*([A-Z]?\d{1,3}[A-Z]?)\b/i;
+  const pnr = pnrIn(t);
+  const seatOf = (s) => (s ? s.toUpperCase().replace(/^0+(?=\d)/, "") : "");
+
+  // Each flight's details come from its own part of the email: from its flight number to the next one's.
+  // With one flight, the whole email counts.
   const one = flights.length === 1;
-  return flights.map((f) => ({
-    ...f,
-    seat: one && seat ? seat.toUpperCase() : "",
-    boarding: one ? hhmm(boarding) : "",
-    gate: one && gate ? gate.toUpperCase() : "",
-    terminal: one && terminal ? terminal.toUpperCase() : "",
-    pnr,
-  }));
+  const out = flights.map((f, i) => {
+    const part = one ? t : t.slice(f.index, flights[i + 1] ? flights[i + 1].index : f.index + 1500);
+    return {
+      flight: f.flight, date: f.date, time: f.time, from: f.from, to: f.to,
+      seat: seatOf((SEAT.exec(part) || [])[1]),
+      boarding: hhmm((BOARD.exec(part) || [])[1]),
+      gate: ((GATE.exec(part) || [])[1] || "").toUpperCase(),
+      pnr,
+    };
+  });
+  // Seats listed together after the flights, in flight order (Virgin: "Seat ... 23C 04A").
+  if (!one && out.every((f) => !f.seat)) {
+    const label = /\bseats?\b/i.exec(t.slice(flights[flights.length - 1].index));
+    if (label) {
+      const from = flights[flights.length - 1].index + label.index;
+      const seats = [...t.slice(from, from + 400).matchAll(/(?:^|\s)(\d{1,2}[A-K])(?=[\s*]|$)/g)].map((m) => m[1]);
+      if (seats.length === out.length) out.forEach((f, i) => { f.seat = seatOf(seats[i]); });
+    }
+  }
+  return out;
 }
 
-// One Gmail message (format=full) -> flights.
+// What kind of email it is, from its subject: a cancellation, a full itinerary (booking, change,
+// e-ticket: it lists every flight still on the booking) or a partial one (check-in, boarding pass,
+// reminder: it may mention only one flight of the booking).
+export function emailKind(subject, marked) {
+  const s = String(subject || "");
+  if (/cancel|בוטל|ביטול|refund/i.test(s) || marked.some((f) => f.cancelled)) return "cancel";
+  if (/check[\s-]?in|boarding|seat|reminder|ready for|upcoming|צ'ק|צ׳ק|כרטיס עלי|תזכורת/i.test(s)) return "partial";
+  return "itinerary";
+}
+
+// A booking code in the subject ("Virgin Atlantic e-Ticket FB8NWF"): six letters and digits, with both.
+export function pnrInSubject(subject) {
+  for (const m of String(subject || "").matchAll(/\b([A-Z0-9]{6})\b/g)) {
+    if (/[A-Z]/.test(m[1]) && /\d/.test(m[1])) return m[1];
+  }
+  return "";
+}
+
+// "FW: MOZES/TAL: Your EL AL Booking Confirmation" -> "MOZES/TAL" (airlines put the passenger first).
+export function passengerInSubject(subject) {
+  const m = /^(?:\s*(?:fwd?|re|tr)\s*:\s*)*([A-Z][A-Z' -]*\/[A-Z][A-Z' -]*?)\s*:/i.exec(String(subject || ""));
+  return m ? m[1].toUpperCase().replace(/\s+/g, " ").trim() : "";
+}
+
+// Emails about other passengers on Tal's bookings (family, colleagues) carry their seats: keep only
+// the traveller's own. The traveller is the name set on the laptop page, else the one most emails name.
+export function travellerOf(raw, chosen) {
+  if (chosen) return chosen.toUpperCase();
+  const count = new Map();
+  for (const f of raw) {
+    const p = f.source && f.source.passenger;
+    if (p) count.set(p, (count.get(p) || 0) + 1);
+  }
+  const ranked = [...count].sort((a, b) => b[1] - a[1]);
+  return ranked.length && (ranked.length === 1 || ranked[0][1] > ranked[1][1]) ? ranked[0][0] : "";
+}
+const surname = (p) => String(p || "").split("/")[0].trim();
+
+// One Gmail message (format=full) -> flights, plus a bare marker when a cancellation names no flight.
 export function flightsInMessage(msg) {
   const { text, html } = extractBody(msg.payload || {});
   const received = Number(msg.internalDate) || Date.now();
   const marked = jsonLdReservations(html).map(fromReservation).filter(Boolean);
-  const found = marked.length ? marked : fromText(html ? htmlToText(html) : text, received);
+  const plain = html ? htmlToText(html) : text;
+  const found = marked.length ? marked : fromText(plain, received);
   const subject = (((msg.payload && msg.payload.headers) || []).find((h) => h.name.toLowerCase() === "subject") || {}).value || "";
-  return found.map((f) => ({ ...f, source: { id: msg.id, subject: subject.slice(0, 120), at: received, how: marked.length ? "markup" : "text" } }));
+  const kind = emailKind(subject, marked);
+  const pnr = (found.find((f) => f.pnr) || {}).pnr || pnrInSubject(subject) || pnrIn(plain);
+  const source = { id: msg.id, subject: subject.slice(0, 120), at: received, how: marked.length ? "markup" : "text", kind, passenger: passengerInSubject(subject) };
+  const out = found.map((f) => ({ ...f, pnr: f.pnr || pnr, source }));
+  if (kind === "cancel" && !out.length && pnr) out.push({ marker: true, pnr, source });
+  return out;
 }
 
 // Many emails about the same flight -> one trip each, later emails winning field by field.
+// Then each booking (by booking code) is settled by its emails over time:
+//   - a cancellation drops the flights it names, or the whole booking if it names none;
+//   - a newer full itinerary replaces the booking's flight list: flights only in older emails were changed away.
+// Dropped trips stay in the list with dropped = "cancelled" | "changed", so the laptop page can show them.
 export function mergeFlights(list) {
   const byId = new Map();
-  for (const f of [...list].sort((a, b) => (a.source ? a.source.at : 0) - (b.source ? b.source.at : 0))) {
+  const sorted = [...list].sort((a, b) => (a.source ? a.source.at : 0) - (b.source ? b.source.at : 0));
+  for (const f of sorted) {
+    if (f.marker) continue;
     const id = `${f.flight}-${f.date}`;
     const prev = byId.get(id) || { id, flight: f.flight, date: f.date };
     for (const [k, v] of Object.entries(f)) {
@@ -238,9 +320,48 @@ export function mergeFlights(list) {
       if (k === "cancelled" && !v && !prev.cancelled) continue;
       prev[k] = v;
     }
+    prev.lastAt = Math.max(prev.lastAt || 0, f.source ? f.source.at : 0);
     byId.set(id, prev);
   }
-  return [...byId.values()];
+  const trips = [...byId.values()];
+
+  // Emails per booking code, oldest first.
+  const byPnr = new Map();
+  for (const f of sorted) {
+    if (!f.pnr || !f.source) continue;
+    const key = `${f.source.id}`;
+    const pnrMap = byPnr.get(f.pnr) || new Map();
+    const e = pnrMap.get(key) || { at: f.source.at, kind: f.source.kind, ids: new Set() };
+    if (!f.marker) e.ids.add(`${f.flight}-${f.date}`);
+    pnrMap.set(key, e);
+    byPnr.set(f.pnr, pnrMap);
+  }
+  for (const [pnr, emails] of byPnr) {
+    const mine = trips.filter((t) => t.pnr === pnr);
+    for (const e of [...emails.values()].sort((a, b) => a.at - b.at)) {
+      if (e.kind === "cancel") {
+        for (const t of mine) {
+          if (e.ids.size ? e.ids.has(t.id) : true) {
+            if (!e.ids.size && (t.firstItinAt || 0) > e.at) continue;
+            t.dropped = "cancelled";
+          }
+        }
+      } else if (e.kind === "itinerary" && e.ids.size) {
+        for (const t of mine) {
+          if (e.ids.has(t.id)) { if (t.dropped) delete t.dropped; t.firstItinAt = t.firstItinAt || e.at; }
+          else if ((t.firstItinAt || 0) <= e.at && t.firstItinAt) t.dropped = "changed";
+          else if (!t.firstItinAt) t.dropped = "changed";
+        }
+      }
+    }
+  }
+  // A flight cancelled by its own markup, with no later itinerary bringing it back.
+  for (const t of trips) {
+    if (t.cancelled && !t.dropped) t.dropped = "cancelled";
+    delete t.firstItinAt;
+    delete t.lastAt;
+  }
+  return trips;
 }
 
 // ---------- Gmail scan ----------
@@ -265,8 +386,9 @@ function parseBatchParts(text, contentType) {
 }
 
 async function scanAccount(env, account, fetcher) {
-  const list = await gmail(env, account, fetcher, `/messages?maxResults=${PER_ACCOUNT}&q=${encodeURIComponent(GMAIL_QUERY)}`);
-  const ids = (list.messages || []).map((m) => m.id);
+  const [list, cancels] = await Promise.all([GMAIL_QUERY, CANCEL_QUERY].map((q, i) =>
+    gmail(env, account, fetcher, `/messages?maxResults=${i ? 15 : PER_ACCOUNT}&q=${encodeURIComponent(q)}`)));
+  const ids = [...new Set([...(list.messages || []), ...(cancels.messages || [])].map((m) => m.id))];
   if (!ids.length) return [];
   const boundary = `t${crypto.getRandomValues(new Uint32Array(2)).join("")}`;
   const token = await accessToken(env, account, fetcher);
@@ -295,7 +417,11 @@ export async function scan(env, fetcher, now = Date.now()) {
     try { return await scanAccount(env, a, fetcher); } catch (e) { errors.push(`${a.label}: ${e.message}`); return []; }
   }));
   const keepFrom = now - 14 * DAY;
-  data.found = mergeFlights(results.flat()).filter((t) => Date.parse(t.date) >= keepFrom);
+  const raw = results.flat();
+  const traveller = travellerOf(raw, data.passenger);
+  const mine = traveller ? raw.filter((f) => !f.source || !f.source.passenger || surname(f.source.passenger) === surname(traveller)) : raw;
+  data.found = mergeFlights(mine).filter((t) => Date.parse(t.date) >= keepFrom);
+  data.traveller = traveller;
   data.scannedAt = now;
   data.errors = errors;
   data.accounts = accounts.length;
@@ -309,7 +435,7 @@ export function allTrips(data) {
   const list = [...(data.manual || []), ...(data.found || []).filter((t) => !manualIds.has(t.id))];
   return list.map((t) => {
     const e = (data.edits || {})[t.id] || {};
-    return { ...t, seat: e.seat || t.seat || "", boarding: e.boarding || t.boarding || "", hidden: !!e.hidden };
+    return { ...t, seat: e.seat || t.seat || "", boarding: e.boarding || t.boarding || "", hidden: !!e.hidden || (!!t.dropped && !e.keep), kept: !!e.keep };
   }).sort((a, b) => departGuess(a) - departGuess(b));
 }
 
@@ -451,6 +577,8 @@ export async function handleTravelSetup(request, env, route, deps = {}) {
       errors: data.errors || [],
       accounts: (await loadAccounts(env)).length,
       flightaware: !!env.FLIGHTAWARE_API_KEY,
+      passenger: data.passenger || "",
+      traveller: data.traveller || "",
       mail: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
     });
   }
@@ -484,9 +612,16 @@ export async function handleTravelSetup(request, env, route, deps = {}) {
     if ("seat" in body) e.seat = cleanSeat(body.seat);
     if ("boarding" in body) e.boarding = hhmm(body.boarding);
     if ("hidden" in body) e.hidden = !!body.hidden;
+    if ("keep" in body) e.keep = !!body.keep;
     data.edits[t.id] = e;
     await saveData(env, data);
     return json({ ok: true });
+  }
+
+  if (route === "settings" && request.method === "POST") {
+    data.passenger = String(body.passenger || "").toUpperCase().replace(/[^A-Z' /-]/g, "").trim().slice(0, 60);
+    await saveData(env, data);
+    return json({ ok: true, passenger: data.passenger });
   }
 
   if (route === "remove" && request.method === "POST") {
