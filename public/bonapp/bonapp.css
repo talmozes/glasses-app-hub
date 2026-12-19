@@ -51,8 +51,9 @@
 
 /* Read a menu */
 .frame { flex: 1 1 0; min-height: 0; position: relative; border: 3px dashed var(--accent); border-radius: 22px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
-.frame video { position: absolute; right: 12px; top: 12px; width: 150px; height: 84px; object-fit: cover; border-radius: 10px; opacity: 0.8; pointer-events: none; }
-.frame-tip { margin: 0 40px; text-align: center; font-size: 21px; line-height: 1.4; color: var(--quiet); }
+.frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.55; pointer-events: none; }
+.cam-size { position: absolute; right: 12px; bottom: 8px; font-size: 13px; color: var(--quiet); }
+.frame-tip { position: relative; margin: 0 30px; padding: 8px 12px; border-radius: 12px; background: rgba(0,0,0,.6); text-align: center; font-size: 21px; line-height: 1.4; color: var(--quiet); }
 .frame-tip.ok { color: #5cf09a; }
 .cam-actions { display: flex; gap: 12px; flex: none; }
 .cam-actions .wide-btn { flex: 1; }
