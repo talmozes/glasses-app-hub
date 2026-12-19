@@ -92,3 +92,17 @@ screens here: `/parcool/` and `/bonapp/`, through `/api/parcool/*` and `/api/bon
 - Bon App: shopping list (tick only, never delete) and recipes in cook mode. Method steps are split
   like Bon App's `public/js/recipeMethod.js`.
 - Both apps have other users: changes there must be additive, and Parcool deploys by hand from Tal's Mac.
+
+## Travel
+`/travel/` shows Tal's next flight (gate, seat, boarding, live status) through `/api/travel/*` (`src/travel.js`).
+- Bookings: the Gmail accounts connected for Mail (reuses `src/mail.js` tokens, no new scope). The scan reads
+  schema.org FlightReservation JSON-LD first, else the text (flight number + date; seat, boarding, gate,
+  booking code only when the email is about one flight). Later emails fill in fields. Only flight details are
+  stored, in KV `PLACES` key `travel:data` (found, manual, Tal's edits); a scan runs on first open, every 6 h
+  in the background, or from "Check mail" / the laptop page.
+- Live status: FlightAware AeroAPI (`/flights/{ident}?ident_type=designator`), Worker secret `FLIGHTAWARE_API_KEY`,
+  Personal tier (personal use, $5/month free). Only when a screen asks, from 2 days before departure; cached in KV
+  (`travel:fa:<flight>:<date>`) 3 min near departure, else 30 min. Don't add polling that spends calls with no screen open.
+- Alerts (gate change, delay +15 min, cancelled, boarding now) are worked out on the glasses against localStorage.
+- Laptop page `/travel-setup/` (Access: paths `travel-setup`, `api/travel-setup`): fix seat/boarding, hide,
+  add by hand, test live status. Glasses pair with the same 10-digit code (cookie `travel_device`, path `/api/travel`).

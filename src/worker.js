@@ -8,6 +8,8 @@
 //   /api/mail/*                   Mail app: Tal's Google accounts (src/mail.js; paired devices only)
 //   /api/mail-setup/*             laptop page that connects Google accounts (src/mail.js; Access only)
 //   /api/parcool/*, /api/bonapp/*  Tal's own apps parcool.ai and bon-app.ai (src/ownapps.js; paired devices only)
+//   /api/travel/*                 Travel copilot: flights from Gmail + FlightAware (src/travel.js; paired devices only)
+//   /api/travel-setup/*           laptop page for the found flights (src/travel.js; Access only)
 //   GET /api/apps                 app list for the hub
 //   GET /api/yt/trending          most popular embeddable videos
 //   GET /api/yt/search?q=cats     search embeddable videos
@@ -22,6 +24,7 @@ import { handleMaps } from "./maps.js";
 import { handleMapsSetup } from "./places.js";
 import { handleMail, handleMailSetup } from "./mail.js";
 import { handleOwnApp } from "./ownapps.js";
+import { handleTravel, handleTravelSetup } from "./travel.js";
 
 const API = "https://www.googleapis.com/youtube/v3";
 
@@ -175,6 +178,12 @@ export default {
     }
     if (url.pathname.startsWith("/api/mail/")) {
       return handleMail(request, env, url.pathname.slice("/api/mail/".length));
+    }
+    if (url.pathname.startsWith("/api/travel-setup/")) {
+      return handleTravelSetup(request, env, url.pathname.slice("/api/travel-setup/".length));
+    }
+    if (url.pathname.startsWith("/api/travel/")) {
+      return handleTravel(request, env, ctx, url.pathname.slice("/api/travel/".length));
     }
     if (url.pathname.startsWith("/api/maps-setup/")) {
       return handleMapsSetup(request, env, url.pathname.slice("/api/maps-setup/".length));

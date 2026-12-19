@@ -1,0 +1,511 @@
+// /api/travel/*: Travel copilot. Tal's flights, found in his Gmail, with live status at the airport.
+//
+// Bookings come from the Google accounts already connected for Mail (src/mail.js, KV "mail:accounts"):
+// the scan searches each inbox for airline and travel-agent mail and reads
+//   1. Google's flight markup (schema.org FlightReservation in JSON-LD), which most airlines and agents
+//      put in their emails: flight, date, route, booking code, often seat and boarding time;
+//   2. otherwise the text: flight number + date, and seat, boarding time, gate and booking code if given.
+// A later email about the same flight (check-in, boarding pass, change) fills in or replaces fields.
+// Live status (gate, terminal, delay, baggage belt) comes from FlightAware AeroAPI, fetched only when a
+// screen asks, from 2 days before departure, and cached in KV: every 3 minutes near departure, else 30.
+//
+// Glasses, after pairing once (cookie travel_device, 180 days):
+//   POST /api/travel/pair            {code}
+//   GET  /api/travel/now[?rescan=1]  upcoming trips + the next one with live status
+//   GET  /api/travel/flight?id=      one trip with live status
+// Laptop, behind Cloudflare Access (paths travel-setup and api/travel-setup):
+//   GET  /api/travel-setup/trips     every trip (hidden and recent past too), last scan
+//   POST /api/travel-setup/scan      search Gmail now
+//   POST /api/travel-setup/add       {flight, date, time?, seat?, boarding?}
+//   POST /api/travel-setup/edit      {id, seat?, boarding?, hidden?}
+//   POST /api/travel-setup/remove    {id}  (only a flight added by hand)
+//   GET  /api/travel-setup/live?id=  live status, to check the FlightAware key
+//
+// Settings: FLIGHTAWARE_API_KEY (secret), the Mail settings (GOOGLE_CLIENT_ID, GOOGLE_CLIENT_SECRET),
+// WA_BRIDGE_TOKEN (pairing), KV binding PLACES (keys "travel:data" and "travel:fa:<flight>:<date>").
+// Only flight details are stored, never the emails.
+
+import { verifyAccess, codeIsValid, signedDeviceCookie, deviceIsPaired } from "./whatsapp.js";
+import { loadAccounts, accessToken, gmail, extractBody, htmlToText, decodeEntities } from "./mail.js";
+
+const COOKIE = "travel_device";
+const KV_KEY = "travel:data";
+const FA = "https://aeroapi.flightaware.com/aeroapi";
+const BATCH = "https://gmail.googleapis.com/batch/gmail/v1";
+const SCAN_EVERY = 6 * 3600_000;
+const PER_ACCOUNT = 40;
+const DAY = 86400_000;
+
+// Searches each inbox for mail about flights (English and Hebrew), leaving out promotions.
+export const GMAIL_QUERY = 'newer_than:300d -category:promotions {flight flights boarding itinerary e-ticket eticket "booking confirmation" "check-in" "boarding pass" טיסה טיסות "כרטיס עלייה" "כרטיס טיסה"}';
+
+function json(body, status = 200) {
+  return new Response(JSON.stringify(body), {
+    status,
+    headers: { "content-type": "application/json; charset=utf-8", "cache-control": "no-store" },
+  });
+}
+
+// ---------- flight numbers, dates, times ----------
+// "LY", "0315" -> "LY315". Accepts "LY 315", "ly315", ("LY", "LY315").
+export function normFlight(code, number) {
+  const c = String(code || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  const n = String(number || "").toUpperCase().replace(/[^A-Z0-9]/g, "");
+  let m = /^([A-Z][A-Z0-9]|[0-9][A-Z])(\d{1,4})([A-Z]?)$/.exec(n);
+  if (m) return `${m[1]}${Number(m[2])}${m[3]}`;
+  m = /^(\d{1,4})([A-Z]?)$/.exec(n);
+  if (m && /^([A-Z][A-Z0-9]|[0-9][A-Z])$/.test(c)) return `${c}${Number(m[1])}${m[2]}`;
+  return "";
+}
+
+// "2026-12-19T15:05:00+02:00" -> {date, time, at (epoch ms, when the offset is given)}
+export function splitIso(value) {
+  const m = /^(\d{4}-\d{2}-\d{2})(?:[T ](\d{2}:\d{2})(?::\d{2}(?:\.\d+)?)?\s*(Z|[+-]\d{2}:?\d{2})?)?/.exec(String(value || "").trim());
+  if (!m) return null;
+  const at = m[2] && m[3] ? Date.parse(`${m[1]}T${m[2]}:00${m[3].length === 5 ? `${m[3].slice(0, 3)}:${m[3].slice(3)}` : m[3]}`) : null;
+  return { date: m[1], time: m[2] || "", at: Number.isFinite(at) ? at : null };
+}
+
+const MONTHS = { jan: 1, feb: 2, mar: 3, apr: 4, may: 5, jun: 6, jul: 7, aug: 8, sep: 9, oct: 10, nov: 11, dec: 12 };
+const pad = (n) => String(n).padStart(2, "0");
+
+function validDate(y, mo, d) {
+  if (!(mo >= 1 && mo <= 12 && d >= 1 && d <= 31)) return "";
+  const dt = new Date(Date.UTC(y, mo - 1, d));
+  return dt.getUTCMonth() === mo - 1 ? `${y}-${pad(mo)}-${pad(d)}` : "";
+}
+
+// A year-less date ("19 Dec") is the next one on or after the email arrived.
+function withYear(mo, d, y, received) {
+  if (y) return validDate(y < 100 ? 2000 + y : y, mo, d);
+  const r = new Date(received || Date.now());
+  let year = r.getUTCFullYear();
+  let s = validDate(year, mo, d);
+  if (s && Date.parse(s) < r.getTime() - 2 * DAY) s = validDate(year + 1, mo, d);
+  return s;
+}
+
+// The first date in a piece of text, in the formats airline mail uses. Numeric dates are read
+// day-first (Israel, Europe) unless that can't be a date.
+export function findDate(text, received) {
+  const t = String(text);
+  const found = [];
+  const add = (index, value) => { if (value) found.push({ index, value }); };
+  for (const m of t.matchAll(/\b(\d{4})-(\d{2})-(\d{2})\b/g)) add(m.index, validDate(+m[1], +m[2], +m[3]));
+  for (const m of t.matchAll(/\b(\d{1,2})\s*(?:st|nd|rd|th)?[\s.-]*(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?,?[\s.-]*(\d{4}|\d{2}(?!\d|:))?/gi)) {
+    add(m.index, withYear(MONTHS[m[2].toLowerCase()], +m[1], m[3] ? +m[3] : 0, received));
+  }
+  for (const m of t.matchAll(/\b(jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\.?\s+(\d{1,2})(?:st|nd|rd|th)?,?\s*(\d{4})?/gi)) {
+    add(m.index, withYear(MONTHS[m[1].toLowerCase()], +m[2], m[3] ? +m[3] : 0, received));
+  }
+  for (const m of t.matchAll(/\b(\d{1,2})[./](\d{1,2})[./](\d{4}|\d{2})\b/g)) {
+    const a = +m[1], b = +m[2], y = +m[3] < 100 ? 2000 + +m[3] : +m[3];
+    add(m.index, validDate(y, b, a) || validDate(y, a, b));
+  }
+  found.sort((x, y) => x.index - y.index);
+  return found.length ? found[0] : null;
+}
+
+const hhmm = (s) => {
+  const m = /^(\d{1,2})[:.](\d{2})$/.exec(String(s || "").trim());
+  return m && +m[1] < 24 && +m[2] < 60 ? `${pad(+m[1])}:${m[2]}` : "";
+};
+
+// ---------- reading one email ----------
+// JSON-LD blocks in the HTML, flattened to the FlightReservation objects in them.
+export function jsonLdReservations(html) {
+  const out = [];
+  const walk = (o) => {
+    if (!o || typeof o !== "object") return;
+    if (Array.isArray(o)) { o.forEach(walk); return; }
+    const type = [].concat(o["@type"] || []).map(String);
+    if (type.some((t) => /FlightReservation$/.test(t))) out.push(o);
+    if (o["@graph"]) walk(o["@graph"]);
+    if (o.subReservation) walk(o.subReservation);
+  };
+  for (const m of String(html || "").matchAll(/<script[^>]*type\s*=\s*["']?application\/ld\+json["']?[^>]*>([\s\S]*?)<\/script>/gi)) {
+    const raw = m[1].trim().replace(/^<!--|-->$/g, "");
+    for (const attempt of [raw, decodeEntities(raw)]) {
+      try { walk(JSON.parse(attempt)); break; } catch { /* try the next form */ }
+    }
+  }
+  return out;
+}
+
+const str = (v) => (v == null ? "" : typeof v === "object" ? String(v.name || v["@id"] || "") : String(v)).trim();
+
+export function fromReservation(r) {
+  const f = [].concat(r.reservationFor || [])[0] || {};
+  const airline = f.airline || {};
+  const flight = normFlight(airline.iataCode || airline.code || "", f.flightNumber);
+  const dep = splitIso(f.departureTime);
+  if (!flight || !dep) return null;
+  const arr = splitIso(f.arrivalTime);
+  const from = f.departureAirport || {}, to = f.arrivalAirport || {};
+  const ticket = r.reservedTicket || {};
+  const seat = str(r.airplaneSeat) || str(ticket.ticketedSeat && ticket.ticketedSeat.seatNumber);
+  const boarding = splitIso(r.boardingTime || f.boardingTime);
+  return {
+    flight,
+    date: dep.date,
+    time: dep.time,
+    departAt: dep.at,
+    arriveTime: arr ? arr.time : "",
+    from: str(from.iataCode).toUpperCase(),
+    fromName: str(from.name),
+    to: str(to.iataCode).toUpperCase(),
+    toName: str(to.name),
+    airline: str(airline.name),
+    seat: /^\d{1,3}[A-K]$/i.test(seat) ? seat.toUpperCase() : "",
+    cabin: str(r.airplaneSeatClass),
+    boarding: boarding ? boarding.time : hhmm(r.boardingTime),
+    gate: str(f.departureGate),
+    terminal: str(f.departureTerminal),
+    group: str(r.boardingGroup),
+    pnr: str(r.reservationNumber).toUpperCase(),
+    cancelled: /Cancel/i.test(str(r.reservationStatus)),
+  };
+}
+
+// Airlines whose codes are matched on their own in text ("LY 315"); anything else needs "Flight".
+const AIRLINES = "LY IZ 6H BA LH UA AA DL AF KL LX OS TK A3 EK EY FZ W6 U2 FR IB VY AZ SN TP AC QR SQ CX ET MS RJ LO OK SK AY EI B6 WN AS KE JL NH QF VS EW 4U HV PC 5W DY D8 BT RO JU ME GF WY SV UX TO".split(" ");
+const KNOWN = new RegExp(`\\b(${AIRLINES.join("|")})\\s?(\\d{1,4})\\b`, "g");
+
+const ROUTE = /\b([A-Z]{3})\s*(?:→|->|–|—|-|>|✈|to)\s*([A-Z]{3})\b/;
+
+// The text of an email -> flights it mentions (flight number + date), and the details it gives.
+export function fromText(text, received) {
+  const t = String(text || "").replace(/\u00a0/g, " ").slice(0, 80_000);
+  const hits = new Map();
+  const note = (code, num, index) => {
+    const flight = normFlight(code, num);
+    if (!flight) return;
+    // The date that goes with it: the first one after it (a few lines), else just before it.
+    const after = findDate(t.slice(index, index + 260), received);
+    const before = after ? null : findDate(t.slice(Math.max(0, index - 160), index), received);
+    const d = after || before;
+    if (!d) return;
+    const key = `${flight}-${d.value}`;
+    if (hits.has(key)) return;
+    const near = after ? t.slice(index + after.index, index + after.index + 90) : "";
+    const time = (/(?:^|\D)(\d{1,2}:\d{2})(?!\d)/.exec(near) || [])[1];
+    const route = ROUTE.exec(t.slice(index, index + 260)) || ROUTE.exec(t.slice(Math.max(0, index - 200), index));
+    hits.set(key, { flight, date: d.value, time: hhmm(time), from: route ? route[1] : "", to: route ? route[2] : "" });
+  };
+  for (const m of t.matchAll(/\b(?:flight|flt|vol|flug|טיסה|טיסת)\s*(?:no\.?|number|nr\.?|#|מספר)?\s*:?\s*([A-Z][A-Z0-9]|[0-9][A-Z])\s?(\d{1,4})\b/gi)) {
+    note(m[1].toUpperCase(), m[2], m.index);
+  }
+  for (const m of t.matchAll(KNOWN)) note(m[1], m[2], m.index);
+  const flights = [...hits.values()];
+  if (!flights.length) return [];
+
+  const seat = (/\b(?:seat|seats|מושב)\s*(?:number|no\.?|:)?\s*:?\s*(\d{1,2}[A-K])\b/i.exec(t) || [])[1];
+  const boarding = (/(?:boarding(?:\s*time)?|board(?:s|ing)? at|שעת עלי(?:י)?ה|עלי(?:י)?ה למטוס)\s*:?\s*(\d{1,2}[:.]\d{2})/i.exec(t) || [])[1];
+  const gate = (/\bgate\s*:?\s*([A-Z]?\d{1,3}[A-Z]?)\b/i.exec(t) || [])[1];
+  const terminal = (/\bterminal\s*:?\s*([0-9A-Z]{1,2})\b/i.exec(t) || [])[1];
+  const pnrMatch = /(?:booking\s*(?:reference|ref\.?|code|number)|confirmation\s*(?:code|number|#)|reservation\s*(?:code|number)|record locator|\bPNR|קוד הזמנה|מספר הזמנה|אסמכתא)\s*:?\s*#?\s*([A-Za-z0-9]{6})\b/i.exec(t);
+  const pnr = pnrMatch && /^[A-Z0-9]{6}$/.test(pnrMatch[1]) && /[A-Z]/.test(pnrMatch[1]) ? pnrMatch[1] : "";
+  // Seat, boarding time and gate are only trusted when the email is about one flight.
+  const one = flights.length === 1;
+  return flights.map((f) => ({
+    ...f,
+    seat: one && seat ? seat.toUpperCase() : "",
+    boarding: one ? hhmm(boarding) : "",
+    gate: one && gate ? gate.toUpperCase() : "",
+    terminal: one && terminal ? terminal.toUpperCase() : "",
+    pnr,
+  }));
+}
+
+// One Gmail message (format=full) -> flights.
+export function flightsInMessage(msg) {
+  const { text, html } = extractBody(msg.payload || {});
+  const received = Number(msg.internalDate) || Date.now();
+  const marked = jsonLdReservations(html).map(fromReservation).filter(Boolean);
+  const found = marked.length ? marked : fromText(html ? htmlToText(html) : text, received);
+  const subject = (((msg.payload && msg.payload.headers) || []).find((h) => h.name.toLowerCase() === "subject") || {}).value || "";
+  return found.map((f) => ({ ...f, source: { id: msg.id, subject: subject.slice(0, 120), at: received, how: marked.length ? "markup" : "text" } }));
+}
+
+// Many emails about the same flight -> one trip each, later emails winning field by field.
+export function mergeFlights(list) {
+  const byId = new Map();
+  for (const f of [...list].sort((a, b) => (a.source ? a.source.at : 0) - (b.source ? b.source.at : 0))) {
+    const id = `${f.flight}-${f.date}`;
+    const prev = byId.get(id) || { id, flight: f.flight, date: f.date };
+    for (const [k, v] of Object.entries(f)) {
+      if (v === "" || v == null) continue;
+      if (k === "cancelled" && !v && !prev.cancelled) continue;
+      prev[k] = v;
+    }
+    byId.set(id, prev);
+  }
+  return [...byId.values()];
+}
+
+// ---------- Gmail scan ----------
+function batchFull(ids, boundary) {
+  return ids.map((id, i) => `--${boundary}\r\nContent-Type: application/http\r\nContent-ID: <t${i}>\r\n\r\nGET /gmail/v1/users/me/messages/${encodeURIComponent(id)}?format=full\r\n\r\n`).join("") + `--${boundary}--\r\n`;
+}
+
+function parseBatchParts(text, contentType) {
+  const m = /boundary="?([^";]+)"?/i.exec(contentType || "");
+  if (!m) return [];
+  const out = [];
+  for (const part of text.split(`--${m[1]}`)) {
+    const start = part.indexOf("{");
+    const end = part.lastIndexOf("}");
+    if (start < 0 || end < start) continue;
+    try {
+      const obj = JSON.parse(part.slice(start, end + 1));
+      if (obj && obj.id && obj.payload) out.push(obj);
+    } catch { /* skip */ }
+  }
+  return out;
+}
+
+async function scanAccount(env, account, fetcher) {
+  const list = await gmail(env, account, fetcher, `/messages?maxResults=${PER_ACCOUNT}&q=${encodeURIComponent(GMAIL_QUERY)}`);
+  const ids = (list.messages || []).map((m) => m.id);
+  if (!ids.length) return [];
+  const boundary = `t${crypto.getRandomValues(new Uint32Array(2)).join("")}`;
+  const token = await accessToken(env, account, fetcher);
+  const res = await fetcher(BATCH, {
+    method: "POST",
+    headers: { authorization: `Bearer ${token}`, "content-type": `multipart/mixed; boundary=${boundary}` },
+    body: batchFull(ids, boundary),
+  });
+  if (!res.ok) throw new Error(`Gmail batch ${res.status}`);
+  const messages = parseBatchParts(await res.text(), res.headers.get("content-type"));
+  return messages.flatMap((msg) => {
+    try { return flightsInMessage(msg).map((f) => ({ ...f, source: { ...f.source, account: account.id } })); } catch { return []; }
+  });
+}
+
+async function loadData(env) {
+  return (await env.PLACES.get(KV_KEY, "json")) || { found: [], manual: [], edits: {}, scannedAt: 0, errors: [] };
+}
+const saveData = (env, data) => env.PLACES.put(KV_KEY, JSON.stringify(data));
+
+export async function scan(env, fetcher, now = Date.now()) {
+  const data = await loadData(env);
+  const accounts = await loadAccounts(env);
+  const errors = [];
+  const results = await Promise.all(accounts.map(async (a) => {
+    try { return await scanAccount(env, a, fetcher); } catch (e) { errors.push(`${a.label}: ${e.message}`); return []; }
+  }));
+  const keepFrom = now - 14 * DAY;
+  data.found = mergeFlights(results.flat()).filter((t) => Date.parse(t.date) >= keepFrom);
+  data.scannedAt = now;
+  data.errors = errors;
+  data.accounts = accounts.length;
+  await saveData(env, data);
+  return data;
+}
+
+// Found + added by hand, with Tal's own edits on top.
+export function allTrips(data) {
+  const manualIds = new Set((data.manual || []).map((t) => t.id));
+  const list = [...(data.manual || []), ...(data.found || []).filter((t) => !manualIds.has(t.id))];
+  return list.map((t) => {
+    const e = (data.edits || {})[t.id] || {};
+    return { ...t, seat: e.seat || t.seat || "", boarding: e.boarding || t.boarding || "", hidden: !!e.hidden };
+  }).sort((a, b) => departGuess(a) - departGuess(b));
+}
+
+// When it leaves, as epoch ms: exact when the email gave the time zone, else read as UTC (a few hours
+// out at most, which is fine for sorting and for deciding when live status starts).
+export const departGuess = (t) => t.departAt || Date.parse(`${t.date}T${t.time || "12:00"}:00Z`);
+
+// ---------- FlightAware ----------
+const mins = (a, b) => (a && b ? Math.round((Date.parse(a) - Date.parse(b)) / 60000) : null);
+
+export function pickFlight(flights, trip) {
+  const target = departGuess(trip);
+  let best = null, bestGap = Infinity;
+  for (const f of flights || []) {
+    const s = Date.parse(f.scheduled_out || f.scheduled_off || "");
+    if (!Number.isFinite(s)) continue;
+    const gap = Math.abs(s - target);
+    if (gap < bestGap) { best = f; bestGap = gap; }
+  }
+  return best && bestGap < 30 * 3600_000 ? best : null;
+}
+
+export function liveSummary(f, at) {
+  const o = f.origin || {}, d = f.destination || {};
+  const delay = f.departure_delay != null ? Math.round(f.departure_delay / 60) : mins(f.estimated_out, f.scheduled_out);
+  return {
+    at,
+    status: f.status || "",
+    cancelled: !!f.cancelled,
+    diverted: !!f.diverted,
+    delay: delay || 0,
+    gate: f.gate_origin || "",
+    terminal: f.terminal_origin || "",
+    gateArr: f.gate_destination || "",
+    terminalArr: f.terminal_destination || "",
+    baggage: f.baggage_claim || "",
+    out: { sched: f.scheduled_out, est: f.estimated_out, actual: f.actual_out },
+    in: { sched: f.scheduled_in, est: f.estimated_in, actual: f.actual_in },
+    from: { code: o.code_iata || o.code || "", city: o.city || "", tz: o.timezone || "" },
+    to: { code: d.code_iata || d.code || "", city: d.city || "", tz: d.timezone || "" },
+    aircraft: f.aircraft_type || "",
+  };
+}
+
+// Live status for a trip, or {off: reason}. Calls FlightAware only when the cached copy is too old.
+export async function live(env, fetcher, trip, now = Date.now()) {
+  if (!env.FLIGHTAWARE_API_KEY) return { off: "Live status isn't set up (FLIGHTAWARE_API_KEY)" };
+  const depart = departGuess(trip);
+  if (depart - now > 2 * DAY) return { off: "Live status starts 2 days before the flight" };
+  if (now - depart > 20 * 3600_000) return { off: "This flight has left" };
+  const key = `travel:fa:${trip.flight}:${trip.date}`;
+  const cached = await env.PLACES.get(key, "json");
+  const near = depart - now < 6 * 3600_000;
+  const maxAge = near ? 180_000 : 1_800_000;
+  if (cached && now - cached.at < maxAge) return cached.live ? cached.live : { off: cached.off };
+  try {
+    const res = await fetcher(`${FA}/flights/${encodeURIComponent(trip.flight)}?ident_type=designator`, {
+      headers: { "x-apikey": env.FLIGHTAWARE_API_KEY, accept: "application/json" },
+    });
+    if (res.status === 401 || res.status === 403) return { off: "FlightAware refused the key" };
+    if (!res.ok) throw new Error(`FlightAware ${res.status}`);
+    const data = await res.json();
+    const f = pickFlight(data.flights, trip);
+    const entry = f ? { at: now, live: liveSummary(f, now) } : { at: now, off: "FlightAware doesn't list this flight yet" };
+    await env.PLACES.put(key, JSON.stringify(entry), { expirationTtl: 3 * 86400 });
+    return entry.live || { off: entry.off };
+  } catch (e) {
+    if (cached && cached.live) return { ...cached.live, stale: true };
+    return { off: e.message };
+  }
+}
+
+// What the screens get for a trip (no email ids).
+function publicTrip(t) {
+  const { source, edits, ...rest } = t;
+  return { ...rest, found: source ? (source.how === "markup" ? "email" : "email text") : "added by hand", subject: source ? source.subject : "" };
+}
+
+// Upcoming: not hidden, and not more than a few hours past departure.
+function upcoming(data, now) {
+  return allTrips(data).filter((t) => !t.hidden && departGuess(t) > now - 5 * 3600_000);
+}
+
+// ---------- glasses side ----------
+export async function handleTravel(request, env, ctx, route, deps = {}) {
+  const fetcher = deps.fetch || fetch;
+  const now = deps.now || Date.now();
+  const url = new URL(request.url);
+  if (!env.WA_BRIDGE_TOKEN) return json({ error: "Pairing isn't set up (WA_BRIDGE_TOKEN)" }, 503);
+
+  if (route === "pair" && request.method === "POST") {
+    if (request.headers.get("origin") !== url.origin) return json({ error: "forbidden" }, 403);
+    const { code } = await request.json().catch(() => ({}));
+    if (!(await codeIsValid(env, code))) return json({ error: "That code didn't match. Check it on your laptop and try again." }, 400);
+    const res = json({ ok: true });
+    res.headers.append("set-cookie", await signedDeviceCookie(env, COOKIE, "/api/travel"));
+    return res;
+  }
+  const paired = (await deviceIsPaired(request, env, Date.now(), COOKIE)) || (await (deps.verify || verifyAccess)(request, env));
+  if (!paired) return json({ error: "Pair these glasses to see your flights", pair: true }, 401);
+  if (!env.PLACES) return json({ error: "Storage isn't set up (KV PLACES)" }, 503);
+
+  if (route === "now" && request.method === "GET") {
+    let data = await loadData(env);
+    const canScan = env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET;
+    const rescan = url.searchParams.get("rescan") === "1" && now - data.scannedAt > 120_000;
+    if (canScan && (!data.scannedAt || rescan)) data = await scan(env, fetcher, now);
+    else if (canScan && now - data.scannedAt > SCAN_EVERY && ctx) ctx.waitUntil(scan(env, fetcher, now).catch(() => {}));
+    const trips = upcoming(data, now);
+    const next = trips[0] ? { ...publicTrip(trips[0]), live: await live(env, fetcher, trips[0], now) } : null;
+    return json({ trips: trips.map(publicTrip), next, scannedAt: data.scannedAt, errors: data.errors || [], noMail: canScan ? data.accounts === 0 : true });
+  }
+
+  if (route === "flight" && request.method === "GET") {
+    const data = await loadData(env);
+    const t = allTrips(data).find((x) => x.id === url.searchParams.get("id"));
+    if (!t) return json({ error: "not found" }, 404);
+    return json({ trip: { ...publicTrip(t), live: await live(env, fetcher, t, now) } });
+  }
+  return json({ error: "not found" }, 404);
+}
+
+// ---------- laptop side ----------
+export async function handleTravelSetup(request, env, route, deps = {}) {
+  const fetcher = deps.fetch || fetch;
+  const now = deps.now || Date.now();
+  const who = await (deps.verify || verifyAccess)(request, env);
+  if (!who) return json({ error: "Sign-in required" }, 401);
+  const url = new URL(request.url);
+  if (request.method === "POST" && request.headers.get("origin") !== url.origin) return json({ error: "forbidden" }, 403);
+  if (!env.PLACES) return json({ error: "Not set up yet: KV binding PLACES", setup: true }, 503);
+  const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
+
+  if (route === "trips" && request.method === "GET") {
+    const data = await loadData(env);
+    return json({
+      trips: allTrips(data).filter((t) => departGuess(t) > now - 3 * DAY).map(publicTrip),
+      scannedAt: data.scannedAt,
+      errors: data.errors || [],
+      accounts: (await loadAccounts(env)).length,
+      flightaware: !!env.FLIGHTAWARE_API_KEY,
+      mail: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
+    });
+  }
+
+  if (route === "scan" && request.method === "POST") {
+    if (!env.GOOGLE_CLIENT_ID || !env.GOOGLE_CLIENT_SECRET) return json({ error: "Mail isn't set up (Google client)" }, 503);
+    const data = await scan(env, fetcher, now);
+    return json({ ok: true, found: data.found.length, errors: data.errors });
+  }
+
+  const data = await loadData(env);
+  data.edits = data.edits || {};
+  data.manual = data.manual || [];
+
+  if (route === "add" && request.method === "POST") {
+    const flight = normFlight("", body.flight);
+    const d = splitIso(body.date);
+    if (!flight) return json({ error: "Write the flight like LY315" }, 400);
+    if (!d || !validDate(+d.date.slice(0, 4), +d.date.slice(5, 7), +d.date.slice(8, 10))) return json({ error: "Pick the date" }, 400);
+    const id = `${flight}-${d.date}`;
+    data.manual = data.manual.filter((t) => t.id !== id);
+    data.manual.push({ id, flight, date: d.date, time: hhmm(body.time), seat: cleanSeat(body.seat), boarding: hhmm(body.boarding), manual: true });
+    await saveData(env, data);
+    return json({ ok: true, id });
+  }
+
+  if (route === "edit" && request.method === "POST") {
+    const t = allTrips(data).find((x) => x.id === body.id);
+    if (!t) return json({ error: "not found" }, 404);
+    const e = data.edits[t.id] || {};
+    if ("seat" in body) e.seat = cleanSeat(body.seat);
+    if ("boarding" in body) e.boarding = hhmm(body.boarding);
+    if ("hidden" in body) e.hidden = !!body.hidden;
+    data.edits[t.id] = e;
+    await saveData(env, data);
+    return json({ ok: true });
+  }
+
+  if (route === "remove" && request.method === "POST") {
+    if (!data.manual.some((t) => t.id === body.id)) return json({ error: "Only flights added by hand can be removed; hide the others" }, 400);
+    data.manual = data.manual.filter((t) => t.id !== body.id);
+    delete data.edits[body.id];
+    await saveData(env, data);
+    return json({ ok: true });
+  }
+
+  if (route === "live" && request.method === "GET") {
+    const t = allTrips(data).find((x) => x.id === url.searchParams.get("id"));
+    if (!t) return json({ error: "not found" }, 404);
+    return json({ live: await live(env, fetcher, t, now) });
+  }
+  return json({ error: "not found" }, 404);
+}
+
+function cleanSeat(v) {
+  const s = String(v || "").trim().toUpperCase();
+  return /^\d{1,3}[A-K]$/.test(s) ? s : "";
+}
