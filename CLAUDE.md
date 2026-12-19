@@ -19,6 +19,15 @@ Web apps for Meta Ray-Ban Display, hosted as a Cloudflare Worker with static ass
   on return to screen, only on the first view (history depth 0, tracked by wrapping pushState) and not while typing.
 - Never navigate to another domain; fetch outside data through `/api/*` routes in `src/worker.js`.
 
+## Site lock (whole site is Tal's only)
+`src/sitelock.js` wraps every request: pages and APIs need the site cookie `glasses_device`
+(Path=/, signed with `WA_BRIDGE_TOKEN`, 180 days, renewed once a day while used) or a Cloudflare
+Access sign-in; otherwise pages get `/kit/locked.html` (pair with the /pair code) and APIs a 401
+`{pair:true}`. Public: `/kit/`, `/icons/`, `manifest.json` files, privacy, terms, `/api/device/pair`,
+each app's `/api/<app>/pair` (also hands out the site cookie) and `/api/<app>/_migrate` (old per-app
+cookie -> site cookie). "Sign out all devices" on /pair writes KV `auth:revoked_at`. A new public file
+must be added to `isPublic()`. Keep the workers.dev address off in Cloudflare.
+
 ## Adding an app
 1. `public/<name>/index.html` built from the kit, plus `public/<name>/manifest.json`
    (`start_url` and `scope` = `/<name>/`). Every app must work opened directly at
