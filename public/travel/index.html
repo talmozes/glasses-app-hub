@@ -1,0 +1,92 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <title>Travel</title>
+  <link rel="manifest" href="/travel/manifest.json">
+  <link rel="icon" type="image/png" sizes="96x96" href="/icons/travel-96.png">
+  <link rel="stylesheet" href="/kit/glasses.css">
+  <link rel="stylesheet" href="./travel.css">
+  <script src="/kit/nav.js"></script>
+</head>
+<body>
+  <!-- 0. Pair this device (once) -->
+  <main class="screen" id="pair-view" hidden>
+    <h1 class="title">Pair your glasses</h1>
+    <p class="quiet help">On your laptop, open <b class="ink">metappss.com/pair</b> (the same code as Mail, WhatsApp and Maps). Then select the box below and say or write the 10-digit code.</p>
+    <input class="input focusable" id="pair-code" type="text" inputmode="numeric" placeholder="Pinch, then say the code" autocomplete="off" data-autofocus>
+    <p class="message" id="pair-status" hidden></p>
+    <button class="focusable wide-btn" id="pair-btn">Pair</button>
+  </main>
+
+  <!-- 1. A flight: the next one, or one picked from Trips -->
+  <main class="screen" id="flight-view">
+    <div class="row spread">
+      <span class="quiet top" id="f-when">Travel</span>
+      <span class="pill-s" id="f-pill" hidden></span>
+    </div>
+    <div id="f-body" hidden>
+      <div class="flight" id="f-flight"></div>
+      <div class="route clip" id="f-route"></div>
+    </div>
+    <div class="cells" id="f-cells" hidden>
+      <div class="cell"><span id="f-gate-l">Gate</span><b id="f-gate">–</b></div>
+      <div class="cell"><span>Seat</span><b id="f-seat">–</b></div>
+      <div class="cell"><span id="f-board-l">Boarding</span><b id="f-board">–</b><small id="f-board-in"></small></div>
+      <div class="cell"><span id="f-dep-l">Departs</span><b id="f-dep">–</b></div>
+    </div>
+    <p class="message" id="f-status">Loading your flights…</p>
+    <div class="btns">
+      <button class="focusable btn" id="details-btn" data-autofocus hidden>Details</button>
+      <button class="focusable btn" id="trips-btn">Trips</button>
+      <button class="focusable btn" id="rescan-btn" hidden>Check mail</button>
+    </div>
+  </main>
+
+  <!-- 2. Something changed: gate, delay, cancelled, boarding now -->
+  <main class="screen" id="alert-view" hidden>
+    <div class="row spread">
+      <span class="quiet top" id="a-flight"></span>
+      <span class="pill-s" id="a-pill" hidden></span>
+    </div>
+    <div class="alert">
+      <span class="a-head" id="a-head"></span>
+      <b id="a-big"></b>
+      <span class="quiet" id="a-sub"></span>
+    </div>
+    <div class="btns">
+      <button class="focusable btn" id="alert-ok" data-autofocus>Got it</button>
+    </div>
+  </main>
+
+  <!-- 3. Details -->
+  <main class="screen" id="details-view" hidden>
+    <div class="row spread">
+      <span class="subtitle" id="d-title"></span>
+      <span class="quiet small" id="d-updated"></span>
+    </div>
+    <dl class="kv" id="d-list"></dl>
+    <div class="btns">
+      <button class="focusable btn" id="d-back">Back</button>
+      <button class="focusable btn" id="d-refresh">Refresh</button>
+    </div>
+  </main>
+
+  <!-- 4. Trips -->
+  <main class="screen" id="trips-view" hidden>
+    <div class="row spread">
+      <h1 class="title">Trips</h1>
+      <span class="row">
+        <button class="focusable chip" id="to-hub" hidden>Apps</button>
+        <button class="focusable chip" id="t-rescan">Check mail</button>
+      </span>
+    </div>
+    <div class="list" id="t-list"></div>
+    <p class="message" id="t-status" hidden></p>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

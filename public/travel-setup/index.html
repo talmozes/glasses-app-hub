@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Travel for glasses: flights</title>
+  <style>
+    body { margin: 0; min-height: 100vh; background: #0b1014; color: #f2f6f8; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 860px; margin: 0 auto; padding: 40px 24px; }
+    h1 { font-size: 28px; margin: 0 0 6px; }
+    h2 { font-size: 19px; margin: 34px 0 10px; }
+    p { color: #b8c4cc; font-size: 16px; line-height: 1.5; margin: 0 0 8px; }
+    table { width: 100%; border-collapse: collapse; font-size: 15px; }
+    th, td { text-align: left; padding: 9px 6px; border-bottom: 1px solid #22303a; vertical-align: middle; }
+    th { color: #b8c4cc; font-weight: 600; font-size: 14px; }
+    tr.hidden td { opacity: .45; }
+    input { font: inherit; font-size: 16px; padding: 6px 8px; border-radius: 8px; border: 1px solid #2b3a42; background: #111b21; color: #f2f6f8; }
+    input.s { width: 64px; }
+    button { font: inherit; font-size: 14px; padding: 7px 12px; border-radius: 10px; border: 1px solid #2b3a42; background: #111b21; color: #f2f6f8; cursor: pointer; }
+    button.main { background: #38d6ff; color: #04212b; border-color: #38d6ff; font-weight: 700; font-size: 16px; padding: 10px 18px; }
+    .note { padding: 12px 14px; border-radius: 10px; margin: 14px 0; font-size: 15px; }
+    .ok { background: #0f2e22; color: #b9f5d4; }
+    .bad { background: #3a1616; color: #ffc4bc; }
+    .small { font-size: 14px; color: #8d9aa3; }
+    .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
+    .row label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b8c4cc; }
+    .live { font-size: 13px; color: #b8c4cc; }
+    .scroll { overflow-x: auto; }
+    a { color: #38d6ff; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Travel on your glasses</h1>
+    <p>Flights found in the Google accounts connected for <a href="/mail-setup/">Mail</a>. The glasses show the next one with live gate, delay and boarding.</p>
+    <div class="note" id="flash" hidden></div>
+    <p class="small" id="state">Loading…</p>
+    <p><button class="main" id="scan">Scan Gmail now</button></p>
+
+    <h2>Flights</h2>
+    <div class="scroll"><table>
+      <thead><tr><th>Flight</th><th>Date</th><th>Seat</th><th>Boarding</th><th>Found in</th><th></th></tr></thead>
+      <tbody id="trips"><tr><td colspan="6">Loading…</td></tr></tbody>
+    </table></div>
+    <p class="small">Seat and boarding time save when you leave the box. Hide a flight the scan got wrong; a rescan won't bring it back.</p>
+
+    <h2>Add a flight by hand</h2>
+    <form class="row" id="add">
+      <label>Flight<input id="a-flight" placeholder="LY315" size="8" required></label>
+      <label>Date<input id="a-date" type="date" required></label>
+      <label>Departs (local)<input id="a-time" type="time"></label>
+      <label>Seat<input id="a-seat" class="s" placeholder="23A"></label>
+      <label>Boarding<input id="a-board" type="time"></label>
+      <button class="main" type="submit">Add</button>
+    </form>
+
+    <h2>Glasses pairing</h2>
+    <p>On the glasses, open Travel and say or write the 10-digit code from <a href="/pair/">metappss.com/pair</a>. It's the same code as Mail and WhatsApp.</p>
+  </main>
+  <script>
+  {
+    const $ = (id) => document.getElementById(id);
+    const flash = (text, ok) => { const f = $("flash"); f.hidden = !text; f.className = `note ${ok ? "ok" : "bad"}`; f.textContent = text || ""; };
+    async function call(path, body) {
+      const res = await fetch(`/api/travel-setup/${path}`, body ? { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) } : {});
+      const data = await res.json().catch(() => ({}));
+      if (!res.ok) throw new Error(data.error || (res.status === 401 ? "Sign in again: reload this page." : `Error ${res.status}`));
+      return data;
+    }
+    const cell = (text) => { const td = document.createElement("td"); td.textContent = text || ""; return td; };
+    const btn = (text, fn) => { const b = document.createElement("button"); b.type = "button"; b.textContent = text; b.addEventListener("click", fn); return b; };
+    function input(value, cls, type, save) {
+      const i = document.createElement("input");
+      i.value = value || ""; if (cls) i.className = cls; if (type) i.type = type;
+      i.addEventListener("change", async () => { try { await save(i.value); flash("Saved.", true); } catch (e) { flash(e.message); } });
+      return i;
+    }
+    async function load() {
+      try {
+        const d = await call("trips");
+        const when = d.scannedAt ? new Date(d.scannedAt).toLocaleString() : "never";
+        $("state").textContent = `${d.accounts} Google account${d.accounts === 1 ? "" : "s"} connected · last scan ${when} · live status ${d.flightaware ? "on" : "off (FLIGHTAWARE_API_KEY not set)"}`;
+        if (d.errors && d.errors.length) flash(`Some accounts couldn't be read: ${d.errors.join("; ")}`);
+        const body = $("trips");
+        body.replaceChildren();
+        if (!d.trips.length) { const tr = document.createElement("tr"); tr.append(cell("No upcoming flights found yet.")); tr.firstChild.colSpan = 6; body.append(tr); }
+        for (const t of d.trips) {
+          const tr = document.createElement("tr");
+          if (t.hidden) tr.className = "hidden";
+          tr.append(cell(`${t.flight}${t.from && t.to ? ` ${t.from} → ${t.to}` : ""}`));
+          tr.append(cell(`${t.date}${t.time ? ` ${t.time}` : ""}`));
+          const s = document.createElement("td"); s.append(input(t.seat, "s", "", (v) => call("edit", { id: t.id, seat: v }))); tr.append(s);
+          const b = document.createElement("td"); b.append(input(t.boarding, "", "time", (v) => call("edit", { id: t.id, boarding: v }))); tr.append(b);
+          const src = cell(t.found === "added by hand" ? "Added by hand" : t.subject || t.found); src.dir = "auto"; tr.append(src);
+          const act = document.createElement("td");
+          const liveOut = document.createElement("div"); liveOut.className = "live";
+          act.append(btn("Live", async () => {
+            liveOut.textContent = "Checking…";
+            try {
+              const { live } = await call(`live?id=${encodeURIComponent(t.id)}`);
+              liveOut.textContent = live.off ? live.off : `${live.status || "Scheduled"} · gate ${live.gate || "?"}${live.terminal ? ` T${live.terminal}` : ""}${live.delay ? ` · ${live.delay} min late` : ""}`;
+            } catch (e) { liveOut.textContent = e.message; }
+          }), " ");
+          if (t.manual) act.append(btn("Remove", async () => { await call("remove", { id: t.id }); load(); }));
+          else act.append(btn(t.hidden ? "Show" : "Hide", async () => { await call("edit", { id: t.id, hidden: !t.hidden }); load(); }));
+          act.append(liveOut);
+          tr.append(act);
+          body.append(tr);
+        }
+      } catch (e) {
+        flash(e.message);
+        $("state").textContent = "";
+      }
+    }
+    $("scan").addEventListener("click", async () => {
+      $("scan").disabled = true; $("scan").textContent = "Scanning…";
+      try { const r = await call("scan", {}); flash(`Scan done: ${r.found} flight${r.found === 1 ? "" : "s"} in your mail.`, true); } catch (e) { flash(e.message); }
+      $("scan").disabled = false; $("scan").textContent = "Scan Gmail now";
+      load();
+    });
+    $("add").addEventListener("submit", async (e) => {
+      e.preventDefault();
+      try {
+        await call("add", { flight: $("a-flight").value, date: $("a-date").value, time: $("a-time").value, seat: $("a-seat").value, boarding: $("a-board").value });
+        flash("Added.", true);
+        $("add").reset();
+        load();
+      } catch (err) { flash(err.message); }
+    });
+    load();
+  }
+  </script>
+</body>
+</html>

@@ -19,10 +19,11 @@
 <h2>What the apps access</h2>
 <ul>
   <li><b>Gmail (Mail app):</b> when the owner connects a Google account, the app reads message headers and bodies and can change labels (mark read or unread, star, archive, move to Trash) so they can be shown and handled on the glasses. It sends mail only when the owner replies to a message from the glasses and confirms it on a confirm screen; the reply goes only to that message's sender, from the account the message came to.</li>
+  <li><b>Gmail (Travel app):</b> using the same connected accounts, the app searches the owner's mail for flight bookings, check-in and boarding pass emails and keeps only the flight details found in them (flight number, date, route, seat, boarding time, booking code) to show the owner's upcoming flights on the glasses. The emails themselves are not stored. The flight number and date are sent to FlightAware to get the flight's live status.</li>
   <li><b>Google Maps, YouTube, WhatsApp:</b> data is fetched only to show it on the owner's glasses.</li>
 </ul>
 <h2>What is stored</h2>
-<p>Only the Google sign-in (refresh) token for each connected account, encrypted, in Cloudflare storage. Mail content is fetched when it is viewed and is not stored, copied, sold or shared with anyone. No advertising, analytics or tracking.</p>
+<p>Only the Google sign-in (refresh) token for each connected account, encrypted, in Cloudflare storage, and the details of upcoming flights found by the Travel app. Mail content is fetched when it is viewed and is not stored, copied, sold or shared with anyone. No advertising, analytics or tracking.</p>
 <h2>Google API data</h2>
 <p>Use of information received from Google APIs adheres to the <a href="https://developers.google.com/terms/api-services-user-data-policy">Google API Services User Data Policy</a>, including the Limited Use requirements. Data is used only to show the owner's own mail to the owner, and is not used for any other purpose.</p>
 <h2>Removing access</h2>

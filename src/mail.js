@@ -83,7 +83,7 @@ export async function unseal(env, sealed) {
 }
 
 // ---------- stored accounts ----------
-async function loadAccounts(env) {
+export async function loadAccounts(env) {
   return (await env.PLACES.get(KV_KEY, "json")) || [];
 }
 async function saveAccounts(env, list) {
@@ -106,7 +106,7 @@ async function accountId(email) {
 // ---------- Google tokens ----------
 const accessCache = new Map(); // account id -> { token, until }
 
-async function accessToken(env, account, fetcher, now = Date.now()) {
+export async function accessToken(env, account, fetcher, now = Date.now()) {
   const hit = accessCache.get(account.id);
   if (hit && hit.until > now + 60_000) return hit.token;
   const refresh = await unseal(env, account.refresh);
@@ -130,7 +130,7 @@ async function accessToken(env, account, fetcher, now = Date.now()) {
   return data.access_token;
 }
 
-async function gmail(env, account, fetcher, path, init = {}) {
+export async function gmail(env, account, fetcher, path, init = {}) {
   const token = await accessToken(env, account, fetcher);
   const headers = new Headers(init.headers || {});
   headers.set("authorization", `Bearer ${token}`);
