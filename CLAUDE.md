@@ -102,6 +102,13 @@ screens here: `/parcool/` and `/bonapp/`, through `/api/parcool/*` and `/api/bon
   Parcool's `bay-presentation.ts` / `day-strip.ts` in `public/parcool/present.js`: keep them in step.
 - Bon App: shopping list (tick only, never delete) and recipes in cook mode. Method steps are split
   like Bon App's `public/js/recipeMethod.js`.
+- Bon App "Read a menu": the glasses camera (`getUserMedia`, Developer Mode, max 720×1280; a still is a
+  video frame drawn to a canvas, `ImageCapture.takePhoto` doesn't work) snaps up to 3 pages, asked for only
+  from a pinch. `POST /api/bonapp/menu` → Bon App `POST /api/menu/read` (Claude vision + Tal's food
+  preferences; allergies re-checked in code; no photo saved). Dishes come back like / ask / skip with an
+  English one-liner. Dish photos come from Wikipedia (`GET /api/bonapp/photo?q=`, proxied and cached) and are
+  labelled as a typical look, not the restaurant's. Every result screen says to check allergies with staff.
+  Google's Custom Search API is closed to new customers (shuts 1 Jan 2027): don't use it for photos.
 - Both apps have other users: changes there must be additive, and Parcool deploys by hand from Tal's Mac.
 
 ## Travel

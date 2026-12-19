@@ -29,6 +29,7 @@
     </div>
     <button class="focusable big-btn" id="shop-btn" data-autofocus><span class="big-name">Shopping list</span><span class="quiet" id="shop-sub">…</span></button>
     <button class="focusable big-btn" id="recipes-btn"><span class="big-name">Recipes</span><span class="quiet" id="recipes-sub">Tonight's dinner first, then your saved recipes</span></button>
+    <button class="focusable big-btn" id="menu-btn"><span class="big-name">Read a menu</span><span class="quiet">Look at it, pinch, see what suits you</span></button>
     <p class="message small" id="home-status" hidden></p>
   </main>
 
@@ -85,6 +86,52 @@
   <main class="screen" id="ings-view" hidden>
     <h1 class="title clip" id="i-title" dir="auto"></h1>
     <div class="list ingredients" id="i-ings"></div>
+  </main>
+
+  <!-- 7. Read a menu: the camera -->
+  <main class="screen" id="cam-view" hidden>
+    <div class="row spread baseline">
+      <h1 class="title">Look at the menu</h1>
+      <span class="quiet nowrap" id="cam-count">Page 1 of 3</span>
+    </div>
+    <div class="frame" id="cam-frame">
+      <video id="cam-video" muted playsinline tabindex="-1"></video>
+      <p class="frame-tip" id="cam-tip">Hold the menu about 30 cm away so the page fills the frame.</p>
+    </div>
+    <p class="message small" id="cam-status" hidden></p>
+    <div class="cam-actions">
+      <button class="focusable wide-btn" id="snap-btn">Pinch to snap</button>
+      <button class="focusable wide-btn read-btn" id="read-btn" hidden>Read</button>
+    </div>
+  </main>
+
+  <!-- 8. Read a menu: the dishes, sorted -->
+  <main class="screen" id="menu-view" hidden>
+    <div class="row spread baseline">
+      <h1 class="title" id="menu-title">Reading the menu…</h1>
+      <span class="quiet nowrap" id="menu-meta"></span>
+    </div>
+    <div class="list" id="menu-list"></div>
+    <p class="message" id="menu-status" hidden></p>
+  </main>
+
+  <!-- 9. Read a menu: one dish -->
+  <main class="screen" id="dish-view" hidden>
+    <div class="list dish-scroll" id="dish-body">
+      <div class="dish-photo" id="d-photo-box" hidden>
+        <img id="d-photo" alt="">
+        <span class="credit">Typical look, not this restaurant's · Wikipedia</span>
+      </div>
+      <div class="row spread baseline">
+        <h1 class="title clip" id="d-name" dir="auto"></h1>
+        <span class="quiet nowrap" id="d-price"></span>
+      </div>
+      <p class="d-english" id="d-english" hidden></p>
+      <p class="d-explain" id="d-explain"></p>
+      <div class="focusable box-card" id="d-why" tabindex="0"><span class="label" id="d-why-label">WHY IT SUITS YOU</span><span id="d-reason"></span></div>
+      <div class="focusable box-card" id="d-usual" tabindex="0"><span class="label quiet-label">USUALLY IN IT</span><span id="d-ings"></span></div>
+      <p class="disclaimer">A guess from the menu text. For allergies, always check with the staff.</p>
+    </div>
   </main>
 
   <script src="./app.js"></script>

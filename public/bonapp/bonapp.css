@@ -11,8 +11,8 @@
 #pair-view .message { margin: 0; }
 .chip { height: 56px; padding: 0 20px; border-radius: 999px; font-size: 19px; font-weight: 700; display: inline-flex; align-items: center; }
 .wide-btn { height: 80px; display: flex; align-items: center; justify-content: center; font-size: 24px; font-weight: 700; flex: none; }
-.big-btn { flex: 1 1 0; min-height: 150px; padding: 0 26px; display: flex; flex-direction: column; justify-content: center; gap: 8px; border-radius: 24px; }
-.big-name { font-size: 34px; font-weight: 800; }
+.big-btn { flex: 1 1 0; min-height: 112px; padding: 0 26px; display: flex; flex-direction: column; justify-content: center; gap: 8px; border-radius: 24px; }
+.big-name { font-size: 32px; font-weight: 800; }
 .big-btn .quiet { font-size: 20px; }
 
 .list { flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: none; display: flex; flex-direction: column; gap: 10px; padding: 4px; }
@@ -48,3 +48,36 @@
 .step::-webkit-scrollbar { display: none; }
 .steps-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; flex: none; }
 .nav { min-height: 88px; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; }
+
+/* Read a menu */
+.frame { flex: 1 1 0; min-height: 0; position: relative; border: 3px dashed var(--accent); border-radius: 22px; display: flex; align-items: center; justify-content: center; overflow: hidden; }
+.frame video { position: absolute; right: 12px; top: 12px; width: 150px; height: 84px; object-fit: cover; border-radius: 10px; opacity: 0.8; pointer-events: none; }
+.frame-tip { margin: 0 40px; text-align: center; font-size: 21px; line-height: 1.4; color: var(--quiet); }
+.frame-tip.ok { color: #5cf09a; }
+.cam-actions { display: flex; gap: 12px; flex: none; }
+.cam-actions .wide-btn { flex: 1; }
+.read-btn { color: #5cf09a; }
+.sec { margin: 6px 0 0; font-size: 15px; font-weight: 700; letter-spacing: 0.06em; flex: none; }
+.sec.like { color: #5cf09a; } .sec.ask { color: #ffc85c; } .sec.skip { color: #ff9a8a; }
+.dishrow { display: flex; gap: 14px; align-items: center; padding: 8px 14px 8px 8px; flex: none; border-radius: 20px; min-height: 92px; text-align: left; }
+.thumb { width: 76px; height: 76px; flex: none; border-radius: 14px; background: #1b2429; object-fit: cover; display: flex; align-items: center; justify-content: center; font-size: 30px; font-weight: 800; color: var(--quiet); overflow: hidden; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.dtext { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.dtop { display: flex; justify-content: space-between; gap: 10px; }
+.dname { font-size: 22px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dprice { font-size: 18px; color: var(--quiet); white-space: nowrap; }
+.dline { font-size: 17px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dwhy { font-size: 15px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.dwhy.like { color: #5cf09a; } .dwhy.ask { color: #ffc85c; } .dwhy.skip { color: #ff9a8a; }
+.dishrow.skip .dname { color: #b8c4cc; font-weight: 600; }
+.dish-scroll { gap: 11px; padding: 0 4px; }
+.dish-photo { position: relative; height: 190px; flex: none; border-radius: 18px; overflow: hidden; background: #1b2429; }
+.dish-photo img { width: 100%; height: 100%; object-fit: cover; }
+.credit { position: absolute; left: 10px; bottom: 8px; font-size: 13px; background: rgba(0,0,0,.7); padding: 3px 8px; border-radius: 8px; }
+.d-english { margin: -8px 0 0; font-size: 20px; font-weight: 700; color: var(--warm); flex: none; }
+.d-explain { margin: -4px 0 0; font-size: 20px; line-height: 1.35; flex: none; }
+.box-card { display: flex; flex-direction: column; gap: 4px; padding: 9px 16px; border-radius: 16px; font-size: 18px; flex: none; }
+.box-card .label { font-size: 14px; }
+.box-card.like .label { color: #5cf09a; } .box-card.ask .label { color: #ffc85c; } .box-card.skip .label { color: #ff9a8a; }
+.quiet-label { color: var(--quiet); }
+.disclaimer { margin: 0; font-size: 15px; color: var(--quiet); flex: none; }

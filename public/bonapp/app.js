@@ -1,8 +1,10 @@
 // Bon App for the glasses: the household shopping list (tick as you shop) and recipes to cook from,
-// one step at a time. Data comes from bon-app.ai through our own /api/bonapp (src/ownapps.js).
+// one step at a time, and reading a restaurant menu with the glasses camera to find the dishes that
+// suit Tal's Bon App food preferences. Data comes from bon-app.ai through our own /api/bonapp
+// (src/ownapps.js).
 (function () {
   const $ = (id) => document.getElementById(id);
-  const views = ["pair-view", "home-view", "shop-view", "recipes-view", "recipe-view", "cook-view", "ings-view"];
+  const views = ["pair-view", "home-view", "shop-view", "recipes-view", "recipe-view", "cook-view", "ings-view", "cam-view", "menu-view", "dish-view"];
 
   let current = "home-view";
   let home = null;        // {tonight: [{id,title,slot}], left}
@@ -48,6 +50,7 @@
     current = id;
     for (const v of views) $(v).hidden = v !== id;
     clearInterval(shopTimer);
+    if (id !== "cam-view") stopCamera();
     if (id === "shop-view") shopTimer = setInterval(() => loadShopping(true), 30_000);
   }
   function go(id) {
@@ -63,6 +66,9 @@
     if (id === "recipes-view") { renderRecipes(); focusFirstIn("recipes-list") || Glasses.focus($("rq")); }
     if (id === "recipe-view") Glasses.focus($("cook-btn"));
     if (id === "cook-view") { renderStep(); Glasses.focus($("next-btn")); }
+    if (id === "cam-view") startCamera();
+    if (id === "menu-view") { if (!menu && !reading) { history.replaceState({ view: "home-view" }, ""); show("home-view"); Glasses.focus($("menu-btn")); return; } focusMenu(); }
+    if (id === "dish-view" && !dish) { history.back(); }
   });
   Glasses.onBack(() => {
     if (current === "home-view" || current === "pair-view") return false; // the glasses close the app
@@ -332,6 +338,181 @@
       Glasses.focus($("next-btn"));
     }
   }, true);
+
+
+  // ---------- 7-9. read a menu ----------
+  // The glasses camera (getUserMedia, Developer Mode, up to 720×1280). Stills are a video frame drawn
+  // to a canvas (ImageCapture.takePhoto doesn't work on the glasses). Asked for only from a pinch.
+  const MAX_PAGES = 3;
+  let stream = null;
+  let pages = [];     // base64 JPEGs
+  let menu = null;    // {cuisine, language, dishes}
+  let dish = null;    // the open dish
+  let reading = false;
+
+  function stopCamera() {
+    if (stream) for (const t of stream.getTracks()) t.stop();
+    stream = null;
+    $("cam-video").srcObject = null;
+  }
+  async function startCamera() {
+    renderCam();
+    if (stream) return;
+    if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+      camProblem("These glasses don't offer the camera to web apps yet. Update the glasses and check Developer Mode.");
+      return;
+    }
+    try {
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+      if (current !== "cam-view") { stopCamera(); return; }
+      $("cam-video").srcObject = stream;
+      await $("cam-video").play().catch(() => {});
+      status("cam-status", "");
+    } catch (e) {
+      camProblem(e && e.name === "NotAllowedError"
+        ? "Camera not allowed. Allow it for metappss.com in the Meta AI app, then try again."
+        : "The camera didn't start. Back, then try again.");
+    }
+  }
+  function camProblem(text) {
+    status("cam-status", text);
+    $("snap-btn").disabled = true;
+    Glasses.focusFirst();
+  }
+  function renderCam() {
+    const n = pages.length;
+    $("cam-count").textContent = `Page ${Math.min(n + 1, MAX_PAGES)} of ${MAX_PAGES}`;
+    $("snap-btn").disabled = n >= MAX_PAGES;
+    $("snap-btn").textContent = n ? "Snap another" : "Pinch to snap";
+    $("read-btn").hidden = !n;
+    $("read-btn").textContent = `Read ${n} page${n === 1 ? "" : "s"}`;
+    $("cam-tip").textContent = n ? `${n} page${n === 1 ? "" : "s"} snapped. Snap the next page, or Read.` : "Hold the menu about 30 cm away so the page fills the frame.";
+    $("cam-tip").classList.toggle("ok", !!n);
+  }
+  function snap() {
+    const v = $("cam-video");
+    if (!stream || !v.videoWidth) { status("cam-status", "The camera isn't ready yet."); return; }
+    const scale = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+    const c = document.createElement("canvas");
+    c.width = Math.round(v.videoWidth * scale);
+    c.height = Math.round(v.videoHeight * scale);
+    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    pages.push(c.toDataURL("image/jpeg", 0.88).split(",")[1]);
+    renderCam();
+    Glasses.focus(pages.length >= MAX_PAGES ? $("read-btn") : $("snap-btn"));
+    if (pages.length >= MAX_PAGES) readMenu();
+  }
+  $("snap-btn").addEventListener("click", snap);
+  $("read-btn").addEventListener("click", readMenu);
+  $("menu-btn").addEventListener("click", () => {
+    pages = [];
+    $("snap-btn").disabled = false;
+    status("cam-status", "");
+    go("cam-view");
+    startCamera();
+    Glasses.focus($("snap-btn"));
+  });
+
+  async function readMenu() {
+    if (!pages.length || reading) return;
+    reading = true;
+    const sent = pages;
+    pages = [];
+    stopCamera();
+    // The camera view is replaced, so Back from the dishes goes home, not to a stopped camera.
+    history.replaceState({ view: "menu-view" }, "");
+    show("menu-view");
+    menu = null;
+    dish = null;
+    $("menu-list").textContent = "";
+    $("menu-title").textContent = "Reading the menu…";
+    $("menu-meta").textContent = `${sent.length} page${sent.length === 1 ? "" : "s"}`;
+    status("menu-status", "Checking each dish against your Bon App likes, dislikes and allergies. This takes about half a minute.");
+    try {
+      menu = await post("menu", { images: sent });
+      if (current === "menu-view") { renderMenu(); focusMenu(); }
+    } catch (e) {
+      if (e.kind !== "pair") {
+        $("menu-title").textContent = "Couldn't read it";
+        status("menu-status", `${e.message}. Back, then snap the menu again, a little closer.`);
+      }
+    } finally {
+      reading = false;
+    }
+  }
+
+  const photoUrl = (d) => `/api/bonapp/photo?q=${encodeURIComponent(d.photo)}`;
+  function thumb(d) {
+    const box = el("span", "thumb", (d.english || d.name).trim().charAt(0).toUpperCase());
+    if (d.photo) {
+      const img = new Image();
+      img.alt = "";
+      img.onload = () => { box.textContent = ""; box.append(img); };
+      img.src = photoUrl(d);
+    }
+    return box;
+  }
+  function dishRow(d) {
+    const b = el("button", `focusable dishrow ${d.verdict}`);
+    const t = el("span", "dtext");
+    const top = el("span", "dtop");
+    const n = el("span", "dname", d.name); n.dir = "auto";
+    top.append(n, el("span", "dprice", d.price || ""));
+    t.append(top);
+    // What it is, in one line of plain English, whatever language the menu is in.
+    t.append(el("span", "dline", d.line || d.english));
+    t.append(el("span", `dwhy ${d.verdict}`, d.reason));
+    b.append(thumb(d), t);
+    b.addEventListener("click", () => openDish(d));
+    return b;
+  }
+  function renderMenu() {
+    const list = $("menu-list");
+    list.textContent = "";
+    const by = { like: [], ask: [], skip: [] };
+    for (const d of menu.dishes) by[d.verdict].push(d);
+    const likes = by.like.length;
+    $("menu-title").textContent = likes ? `${likes} good pick${likes === 1 ? "" : "s"} for you` : "Nothing sure for you";
+    $("menu-meta").textContent = [`${menu.dishes.length} dishes`, menu.cuisine].filter(Boolean).join(" · ");
+    status("menu-status", menu.dishes.length ? "" : "No dishes could be read. Back, then snap the menu again, a little closer.");
+    const sections = [["like", "YOU'LL LIKE"], ["ask", "ASK FIRST"], ["skip", "SKIP"]];
+    for (const [k, label] of sections) {
+      if (!by[k].length) continue;
+      list.append(el("p", `sec ${k}`, `${label} · ${by[k].length}`));
+      for (const d of by[k]) list.append(dishRow(d));
+    }
+  }
+  function focusMenu() {
+    if (menu) renderMenu();
+    // Back from a dish lands on that dish again.
+    const rows = [...$("menu-list").querySelectorAll(".dishrow")];
+    const again = dish && menu ? rows[menu.dishes.filter((d) => d.verdict === "like").concat(menu.dishes.filter((d) => d.verdict === "ask"), menu.dishes.filter((d) => d.verdict === "skip")).indexOf(dish)] : null;
+    if (again) Glasses.focus(again); else focusFirstIn("menu-list");
+  }
+
+  function openDish(d) {
+    dish = d;
+    $("d-name").textContent = d.name;
+    $("d-price").textContent = d.price || "";
+    const plain = (x) => x.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "");
+    $("d-english").hidden = !d.english || plain(d.english) === plain(d.name);
+    $("d-english").textContent = d.english;
+    $("d-explain").textContent = d.explanation || d.line;
+    $("d-why").className = `focusable box-card ${d.verdict}`;
+    $("d-why-label").textContent = { like: "WHY IT SUITS YOU", ask: "ASK FIRST", skip: "WHY TO SKIP IT" }[d.verdict];
+    $("d-reason").textContent = d.reason;
+    $("d-usual").hidden = !d.usually.length;
+    $("d-ings").textContent = d.usually.join(", ");
+    $("d-photo-box").hidden = true;
+    const img = $("d-photo");
+    img.onload = () => { if (dish === d) $("d-photo-box").hidden = false; };
+    img.onerror = () => { $("d-photo-box").hidden = true; };
+    img.removeAttribute("src");
+    if (d.photo) img.src = photoUrl(d);
+    go("dish-view");
+    $("dish-body").scrollTop = 0;
+    Glasses.focus($("d-why"));
+  }
 
   // ---------- start ----------
   if (Glasses.cameFromThisSite()) {

@@ -17,6 +17,10 @@
 //   POST /api/bonapp/tick              {id, checked}
 //   GET  /api/bonapp/recipes?q=        saved recipes (tonight's first is the screen's job)
 //   GET  /api/bonapp/recipe?id=        one recipe: ingredients and the method as steps
+//   POST /api/bonapp/menu              {images: [base64 JPEG, up to 3]} a restaurant menu, every dish
+//                                      explained in English and sorted like / ask / skip for Tal
+//                                      (Bon App's POST /api/menu/read; nothing is saved)
+//   GET  /api/bonapp/photo?q=          a typical photo of a dish, from Wikipedia (not the restaurant's)
 //
 // Settings (Cloudflare > Workers > glasses-app-hub > Settings > Variables and Secrets):
 //   PARCOOL_GLASSES_TOKEN  secret, same value as Parcool's GLASSES_TOKEN Fly secret
@@ -161,6 +165,67 @@ function amount(i) {
 
 const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
+// ---------- Bon App: menu reading ----------
+
+const MENU_MAX_PAGES = 3;
+const MENU_MAX_CHARS = 7_000_000; // per page, base64 (about 5 MB of JPEG)
+const VERDICTS = new Set(["like", "ask", "skip"]);
+const cut = (v, n) => String(v ?? "").trim().slice(0, n);
+
+// Only what the glasses screens show, with every field bounded.
+export function slimMenu(r) {
+  const dishes = (Array.isArray(r?.dishes) ? r.dishes : []).slice(0, 80).map((d) => ({
+    name: cut(d.name, 120),
+    english: cut(d.english_name, 120),
+    line: cut(d.one_line, 140),
+    explanation: cut(d.explanation, 500),
+    price: cut(d.price, 20),
+    usually: (Array.isArray(d.usually_in) ? d.usually_in : []).slice(0, 10).map((x) => cut(x, 40)).filter(Boolean),
+    verdict: VERDICTS.has(d.verdict) ? d.verdict : "skip",
+    reason: cut(d.reason, 160),
+    photo: cut(d.photo_query || d.english_name || d.name, 100),
+  })).filter((d) => d.name);
+  return { cuisine: cut(r?.cuisine, 40), language: cut(r?.language, 40), dishes };
+}
+
+const WIKI_UA = "metappss-glasses/1.0 (https://metappss.com)";
+
+// The lead image of the English Wikipedia article that best matches the dish, as a URL on
+// upload.wikimedia.org, or null.
+export async function wikipediaDishImage(q, fetcher) {
+  const api = new URL("https://en.wikipedia.org/w/api.php");
+  for (const [k, v] of Object.entries({ action: "query", format: "json", formatversion: "2", generator: "search", gsrsearch: q, gsrlimit: "3", gsrnamespace: "0", prop: "pageimages", piprop: "thumbnail", pithumbsize: "640" })) api.searchParams.set(k, v);
+  const res = await fetcher(api.toString(), { headers: { "user-agent": WIKI_UA, accept: "application/json" } });
+  if (!res.ok) return null;
+  const pages = ((await res.json())?.query?.pages || []).slice().sort((a, b) => (a.index ?? 9) - (b.index ?? 9));
+  for (const p of pages) {
+    const src = p.thumbnail?.source;
+    if (src && new URL(src).hostname === "upload.wikimedia.org" && !/\.svg/i.test(src)) return src;
+  }
+  return null;
+}
+
+async function dishPhoto(url, fetcher) {
+  const q = cut(url.searchParams.get("q"), 100);
+  if (!q) return json({ error: "need q" }, 400);
+  const cache = typeof caches !== "undefined" ? caches.default : null;
+  const key = new Request(`https://metappss.com/cache/bonapp-photo?q=${encodeURIComponent(q.toLowerCase())}`);
+  const hit = cache && (await cache.match(key));
+  if (hit) return hit;
+  const src = await wikipediaDishImage(q, fetcher);
+  let res;
+  if (!src) {
+    res = new Response(null, { status: 404, headers: { "cache-control": "public, max-age=86400" } });
+  } else {
+    const img = await fetcher(src, { headers: { "user-agent": WIKI_UA } });
+    const type = img.headers.get("content-type") || "";
+    if (!img.ok || !type.startsWith("image/")) return new Response(null, { status: 404 });
+    res = new Response(img.body, { headers: { "content-type": type, "cache-control": "public, max-age=604800" } });
+  }
+  if (cache) await cache.put(key, res.clone());
+  return res;
+}
+
 async function bonapp(route, url, request, env, fetcher) {
   if (route === "home" && request.method === "GET") {
     const date = url.searchParams.get("date");
@@ -212,6 +277,19 @@ async function bonapp(route, url, request, env, fetcher) {
       steps: cookSteps(r.method),
     });
   }
+  if (route === "menu" && request.method === "POST") {
+    if (request.headers.get("origin") !== url.origin) return json({ error: "forbidden" }, 403);
+    const { images } = await request.json().catch(() => ({}));
+    if (!Array.isArray(images) || !images.length || images.length > MENU_MAX_PAGES) return json({ error: `Snap 1 to ${MENU_MAX_PAGES} pages` }, 400);
+    if (images.some((i) => typeof i !== "string" || !i || i.length > MENU_MAX_CHARS)) return json({ error: "A photo is too large" }, 400);
+    const r = await callApp(APPS.bonapp, env, fetcher, "/api/menu/read", {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ images }),
+    });
+    return json(slimMenu(r));
+  }
+  if (route === "photo" && request.method === "GET") return dishPhoto(url, fetcher);
   return json({ error: "not found" }, 404);
 }
 
