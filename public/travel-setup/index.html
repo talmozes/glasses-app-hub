@@ -101,7 +101,8 @@
           tr.append(cell(`${t.flight}${t.from && t.to ? ` ${t.from} → ${t.to}` : ""}`));
           tr.append(cell(`${t.date}${t.time ? ` ${t.time}` : ""}`));
           const bk = cell(t.pnr || "");
-          if (t.dropped) { const why = document.createElement("div"); why.className = "live"; why.textContent = t.dropped === "cancelled" ? "Cancelled" : "Changed in a later email"; bk.append(why); }
+          const whyText = t.dropped && !t.kept ? (t.dropped === "cancelled" ? "Cancelled" : "Changed in a later email") : t.hiddenByYou ? "Hidden by you" : "";
+          if (whyText) { const why = document.createElement("div"); why.className = "live"; why.textContent = whyText; bk.append(why); }
           tr.append(bk);
           const s = document.createElement("td"); s.append(input(t.seat, "s", "", (v) => call("edit", { id: t.id, seat: v }))); tr.append(s);
           const b = document.createElement("td"); b.append(input(t.boarding, "", "time", (v) => call("edit", { id: t.id, boarding: v }))); tr.append(b);
