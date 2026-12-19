@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex">
+  <title>Arrange my apps</title>
+  <style>
+    body { margin: 0; min-height: 100vh; background: #0b1014; color: #f2f6f8; font-family: Inter, system-ui, -apple-system, "Segoe UI", sans-serif; }
+    main { max-width: 640px; margin: 0 auto; padding: 40px 24px; }
+    h1 { font-size: 28px; margin: 0 0 6px; }
+    p { color: #b8c4cc; font-size: 16px; line-height: 1.5; margin: 0 0 16px; }
+    ol { list-style: none; margin: 0; padding: 0; }
+    li { display: flex; align-items: center; gap: 14px; padding: 12px 14px; margin-bottom: 8px; border: 1px solid #22303a;
+      border-radius: 12px; background: #111b21; user-select: none; }
+    li.dragging { opacity: .4; }
+    li.over { border-color: #38d6ff; }
+    li.hidden .name, li.hidden .icon { opacity: .4; text-decoration: line-through; }
+    .grip { color: #5d6b74; cursor: grab; font-size: 18px; letter-spacing: -3px; }
+    .icon { width: 28px; text-align: center; font-size: 20px; }
+    .name { flex: 1; font-weight: 600; }
+    .kind { color: #8d9aa3; font-size: 14px; font-weight: 400; margin-left: 6px; }
+    button { font: inherit; font-size: 14px; padding: 6px 11px; border-radius: 8px; border: 1px solid #2b3a42; background: #0b1014; color: #f2f6f8; cursor: pointer; }
+    button:disabled { opacity: .3; cursor: default; }
+    button.show { min-width: 72px; }
+    .note { padding: 12px 14px; border-radius: 10px; margin: 14px 0; font-size: 15px; }
+    .ok { background: #0f2e22; color: #b9f5d4; }
+    .bad { background: #3a1616; color: #ffc4bc; }
+    .small { font-size: 14px; color: #8d9aa3; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Arrange my apps</h1>
+    <p>Drag to reorder, or use the arrows. Each change saves straight away; the glasses menu shows it the next time it opens.</p>
+    <div class="note" id="flash" hidden></div>
+    <ol id="list"></ol>
+    <p style="margin-top:18px"><button id="reset">Reset to default</button> <span class="small" id="state"></span></p>
+  </main>
+  <script>
+    let apps = [];
+    let saveTimer = null;
+    let dragFrom = -1;
+    const $ = (id) => document.getElementById(id);
+
+    function flash(text, ok) {
+      const f = $("flash");
+      f.textContent = text;
+      f.className = "note " + (ok ? "ok" : "bad");
+      f.hidden = !text;
+    }
+
+    async function load() {
+      const res = await fetch("/api/hub-setup/apps");
+      if (!res.ok) { flash("Could not load the apps (" + res.status + "). Sign in through Cloudflare Access and reload.", false); return; }
+      apps = (await res.json()).apps;
+      render();
+    }
+
+    function render() {
+      const list = $("list");
+      list.innerHTML = "";
+      apps.forEach((app, i) => {
+        const li = document.createElement("li");
+        li.draggable = true;
+        li.className = app.hidden ? "hidden" : "";
+        li.innerHTML = `<span class="grip" aria-hidden="true">⋮⋮</span><span class="icon"></span>
+          <span class="name"><span class="n"></span><span class="kind"></span></span>
+          <button class="show"></button><button class="up" aria-label="Move up">↑</button><button class="down" aria-label="Move down">↓</button>`;
+        li.querySelector(".icon").textContent = app.icon || "◆";
+        li.querySelector(".n").textContent = app.name;
+        li.querySelector(".kind").textContent = app.kind || "";
+        const show = li.querySelector(".show");
+        show.textContent = app.hidden ? "Hidden" : "Shown";
+        show.title = app.hidden ? "Show on the glasses" : "Hide from the glasses";
+        show.addEventListener("click", () => { app.hidden = !app.hidden; changed(); });
+        const up = li.querySelector(".up"), down = li.querySelector(".down");
+        up.disabled = i === 0;
+        down.disabled = i === apps.length - 1;
+        up.addEventListener("click", () => move(i, i - 1));
+        down.addEventListener("click", () => move(i, i + 1));
+        li.addEventListener("dragstart", (e) => { dragFrom = i; li.classList.add("dragging"); e.dataTransfer.effectAllowed = "move"; });
+        li.addEventListener("dragend", () => { dragFrom = -1; li.classList.remove("dragging"); });
+        li.addEventListener("dragover", (e) => { e.preventDefault(); li.classList.add("over"); });
+        li.addEventListener("dragleave", () => li.classList.remove("over"));
+        li.addEventListener("drop", (e) => { e.preventDefault(); li.classList.remove("over"); if (dragFrom >= 0) move(dragFrom, i); });
+        list.appendChild(li);
+      });
+    }
+
+    function move(from, to) {
+      if (from === to || to < 0 || to >= apps.length) return;
+      const [app] = apps.splice(from, 1);
+      apps.splice(to, 0, app);
+      changed();
+    }
+
+    function changed() {
+      render();
+      $("state").textContent = "Saving…";
+      clearTimeout(saveTimer);
+      saveTimer = setTimeout(() => save({ order: apps.map((a) => a.path), hidden: apps.filter((a) => a.hidden).map((a) => a.path) }), 300);
+    }
+
+    async function save(layout) {
+      const res = await fetch("/api/hub-setup/layout", {
+        method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(layout),
+      });
+      if (res.ok) { $("state").textContent = "Saved"; flash("", true); }
+      else { $("state").textContent = ""; flash("Could not save (" + res.status + ").", false); }
+      return res.ok;
+    }
+
+    $("reset").addEventListener("click", async () => {
+      clearTimeout(saveTimer);
+      if (await save({})) load();
+    });
+
+    load();
+  </script>
+</body>
+</html>
