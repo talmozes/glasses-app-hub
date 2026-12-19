@@ -100,6 +100,14 @@ screens here: `/parcool/` and `/bonapp/`, through `/api/parcool/*` and `/api/bon
   booking code only when the email is about one flight). Later emails fill in fields. Only flight details are
   stored, in KV `PLACES` key `travel:data` (found, manual, Tal's edits); a scan runs on first open, every 6 h
   in the background, or from "Check mail" / the laptop page.
+- Each booking (booking code) is settled by its emails in time order: a cancellation email (subject says
+  cancel/refund; a second Gmail query finds them even in Promotions, El Al sends them from its marketing address)
+  drops the flights it names, or the whole booking; a newer full itinerary drops flights only older emails had.
+  Dropped trips stay on the laptop page greyed ("Cancelled" / "Changed"), off the glasses. Partial emails
+  (check-in, boarding pass) never drop anything. Emails whose subject names another passenger ("YANG/QIAN: ...")
+  are skipped; the traveller is set on the laptop page, else the name most emails carry.
+- Text formats seen: El Al receipt (flight, departure time, then "23Dec2026"; "Seat :" per segment), Virgin
+  (flight, "08 JAN", airport, time; seats listed together after the flights in order).
 - Live status: FlightAware AeroAPI (`/flights/{ident}?ident_type=designator`), Worker secret `FLIGHTAWARE_API_KEY`,
   Personal tier (personal use, $5/month free). Only when a screen asks, from 2 days before departure; cached in KV
   (`travel:fa:<flight>:<date>`) 3 min near departure, else 30 min. Don't add polling that spends calls with no screen open.
