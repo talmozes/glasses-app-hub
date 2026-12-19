@@ -10,7 +10,8 @@
 //   /api/parcool/*, /api/bonapp/*  Tal's own apps parcool.ai and bon-app.ai (src/ownapps.js; paired devices only)
 //   /api/travel/*                 Travel copilot: flights from Gmail + FlightAware (src/travel.js; paired devices only)
 //   /api/travel-setup/*           laptop page for the found flights (src/travel.js; Access only)
-//   GET /api/apps                 app list for the hub
+//   GET /api/apps                 app list for the hub, in Tal's order (src/hub.js)
+//   /api/hub-setup/*              laptop page that orders and hides hub apps (src/hub.js; Access only)
 //   GET /api/yt/trending          most popular embeddable videos
 //   GET /api/yt/search?q=cats     search embeddable videos
 //
@@ -25,6 +26,7 @@ import { handleMapsSetup } from "./places.js";
 import { handleMail, handleMailSetup } from "./mail.js";
 import { handleOwnApp } from "./ownapps.js";
 import { handleTravel, handleTravelSetup } from "./travel.js";
+import { handleApps, handleHubSetup } from "./hub.js";
 
 const API = "https://www.googleapis.com/youtube/v3";
 
@@ -141,15 +143,6 @@ async function handleYouTube(request, env, ctx, route) {
   return response;
 }
 
-// App registry. Reads KV (binding APPS) when configured, else public/apps.json.
-async function handleApps(request, env) {
-  if (env.APPS) {
-    const list = await env.APPS.get("apps", "json");
-    if (list) return json(list);
-  }
-  return env.ASSETS.fetch(new URL("/apps.json", request.url));
-}
-
 export default {
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
@@ -198,6 +191,9 @@ export default {
     }
     if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
     if (url.pathname === "/api/apps") return handleApps(request, env);
+    if (url.pathname.startsWith("/api/hub-setup/")) {
+      return handleHubSetup(request, env, url.pathname.slice("/api/hub-setup/".length));
+    }
     if (url.pathname.startsWith("/api/yt/")) {
       return handleYouTube(request, env, ctx, url.pathname.slice("/api/yt/".length));
     }

@@ -9,21 +9,25 @@
   <link rel="icon" type="image/png" sizes="96x96" href="/icons/hub-96.png">
   <link rel="stylesheet" href="/kit/glasses.css">
   <script src="/kit/nav.js"></script>
+  <style>
+    .app-list { flex: 1 1 0; min-height: 0; overflow-y: auto; display: flex; flex-direction: column;
+      gap: 12px; padding: 4px; margin: -4px; scrollbar-width: thin; scrollbar-color: var(--line) transparent; }
+    .app-row { flex: 0 0 auto; display: flex; align-items: center; gap: 20px; min-height: 92px; padding: 0 22px; }
+    .app-row .tile-icon { font-size: 34px; width: 44px; text-align: center; }
+  </style>
 </head>
 <body>
   <main class="screen">
     <div class="row spread">
       <h1 class="title">My apps</h1>
-      <span class="quiet" id="page-label"></span>
+      <span class="quiet" id="count"></span>
     </div>
-    <div class="grid-2" id="tiles"></div>
-    <div class="hint"><span>Swipe to move</span><span>Pinch to open</span><span>Back to exit</span></div>
+    <div class="app-list" id="tiles"></div>
+    <div class="hint"><span>Swipe up/down</span><span>Pinch to open</span><span>Back to exit</span></div>
   </main>
 
   <script>
-    const PER_PAGE = 4;
     let apps = [];
-    let page = 0;
 
     async function loadApps() {
       try {
@@ -36,15 +40,14 @@
       render();
     }
 
+    // One app per line; the list scrolls with up/down (focus keeps the row in view).
     function render() {
-      const pages = Math.max(1, Math.ceil(apps.length / PER_PAGE));
-      page = Math.min(page, pages - 1);
-      document.getElementById("page-label").textContent = pages > 1 ? `${page + 1} of ${pages}` : "";
+      document.getElementById("count").textContent = `${apps.length} apps`;
       const box = document.getElementById("tiles");
       box.innerHTML = "";
-      for (const app of apps.slice(page * PER_PAGE, page * PER_PAGE + PER_PAGE)) {
+      for (const app of apps) {
         const a = document.createElement("a");
-        a.className = "focusable tile";
+        a.className = "focusable app-row";
         a.href = app.path;
         a.innerHTML = `<span class="tile-icon" aria-hidden="true"></span>
           <span><div class="tile-name"></div><div class="tile-kind"></div></span>`;
@@ -55,13 +58,6 @@
       }
       Glasses.focusFirst();
     }
-
-    // Swiping past the left or right edge turns the page.
-    Glasses.onEdge((dir) => {
-      const pages = Math.ceil(apps.length / PER_PAGE);
-      if (dir === "right" && page < pages - 1) { page++; render(); }
-      if (dir === "left" && page > 0) { page--; render(); }
-    });
 
     loadApps();
   </script>
