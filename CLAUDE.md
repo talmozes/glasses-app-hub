@@ -127,3 +127,8 @@ screens here: `/parcool/` and `/bonapp/`, through `/api/parcool/*` and `/api/bon
 - Alerts (gate change, delay +15 min, cancelled, boarding now) are worked out on the glasses against localStorage.
 - Laptop page `/travel-setup/` (Access: paths `travel-setup`, `api/travel-setup`): fix seat/boarding, hide,
   add by hand, test live status. Glasses pair with the same 10-digit code (cookie `travel_device`, path `/api/travel`).
+
+## Hub menu
+`/` lists the apps one per line, scrolling up/down. Order and hidden apps are set on the laptop page
+`/hub-setup/` (Access: paths `hub-setup`, `api/hub-setup`), stored in KV `PLACES` key `hub:layout`
+by `src/hub.js`; `/api/apps` applies it. Apps missing from the saved order (new ones) go last.
