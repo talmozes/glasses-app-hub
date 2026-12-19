@@ -108,6 +108,10 @@ screens here: `/parcool/` and `/bonapp/`, through `/api/parcool/*` and `/api/bon
   are skipped; the traveller is set on the laptop page, else the name most emails carry.
 - Text formats seen: El Al receipt (flight, departure time, then "23Dec2026"; "Seat :" per segment), Virgin
   (flight, "08 JAN", airport, time; seats listed together after the flights in order).
+- Route and flight length come from the email too: airport codes on their own lines (Virgin) or airport names
+  before the flight number (El Al), matched in `src/airports.js` (IATA, city, time zone, name keywords; add rows
+  for new airports). Length: the email's "Duration", else departure and arrival local times across the two time
+  zones; live status replaces both when it has them.
 - Live status: FlightAware AeroAPI (`/flights/{ident}?ident_type=designator`), Worker secret `FLIGHTAWARE_API_KEY`,
   Personal tier (personal use, $5/month free). Only when a screen asks, from 2 days before departure; cached in KV
   (`travel:fa:<flight>:<date>`) 3 min near departure, else 30 min. Don't add polling that spends calls with no screen open.
