@@ -343,7 +343,7 @@
   // ---------- 7-9. read a menu ----------
   // The glasses camera (getUserMedia, Developer Mode, up to 720×1280). Stills are a video frame drawn
   // to a canvas (ImageCapture.takePhoto doesn't work on the glasses). Asked for only from a pinch.
-  const MAX_PAGES = 3;
+  const MAX_PAGES = 6; // overlapping shots of one big menu are fine: Bon App lists each dish once
   let stream = null;
   let pages = [];     // base64 JPEGs
   let menu = null;    // {cuisine, language, dishes}
@@ -363,10 +363,14 @@
       return;
     }
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 }, height: { ideal: 1280 } }, audio: false });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false });
       if (current !== "cam-view") { stopCamera(); return; }
       $("cam-video").srcObject = stream;
       await $("cam-video").play().catch(() => {});
+      const v = $("cam-video");
+      const size = () => { if (v.videoWidth) $("cam-size").textContent = `${v.videoWidth}×${v.videoHeight}`; };
+      v.addEventListener("loadedmetadata", size, { once: true });
+      size();
       status("cam-status", "");
     } catch (e) {
       camProblem(e && e.name === "NotAllowedError"
@@ -381,12 +385,12 @@
   }
   function renderCam() {
     const n = pages.length;
-    $("cam-count").textContent = `Page ${Math.min(n + 1, MAX_PAGES)} of ${MAX_PAGES}`;
+    $("cam-count").textContent = n ? `${n} of ${MAX_PAGES} snapped` : `Up to ${MAX_PAGES} shots`;
     $("snap-btn").disabled = n >= MAX_PAGES;
     $("snap-btn").textContent = n ? "Snap another" : "Pinch to snap";
     $("read-btn").hidden = !n;
-    $("read-btn").textContent = `Read ${n} page${n === 1 ? "" : "s"}`;
-    $("cam-tip").textContent = n ? `${n} page${n === 1 ? "" : "s"} snapped. Snap the next page, or Read.` : "Hold the menu about 30 cm away so the page fills the frame.";
+    $("read-btn").textContent = `Read ${n} shot${n === 1 ? "" : "s"}`;
+    $("cam-tip").textContent = n >= MAX_PAGES ? "That's the most. Pinch Read." : n ? "Snap the next part of the menu (overlap is fine), or Read." : "Snap each part of the menu. Overlap is fine: each dish is listed once.";
     $("cam-tip").classList.toggle("ok", !!n);
   }
   function snap() {
@@ -400,7 +404,6 @@
     pages.push(c.toDataURL("image/jpeg", 0.88).split(",")[1]);
     renderCam();
     Glasses.focus(pages.length >= MAX_PAGES ? $("read-btn") : $("snap-btn"));
-    if (pages.length >= MAX_PAGES) readMenu();
   }
   $("snap-btn").addEventListener("click", snap);
   $("read-btn").addEventListener("click", readMenu);
@@ -426,8 +429,8 @@
     dish = null;
     $("menu-list").textContent = "";
     $("menu-title").textContent = "Reading the menu…";
-    $("menu-meta").textContent = `${sent.length} page${sent.length === 1 ? "" : "s"}`;
-    status("menu-status", "Checking each dish against your Bon App likes, dislikes and allergies. This takes about half a minute.");
+    $("menu-meta").textContent = `${sent.length} shot${sent.length === 1 ? "" : "s"}`;
+    status("menu-status", "Checking each dish against your Bon App likes, dislikes and allergies. This takes up to a minute.");
     try {
       menu = await post("menu", { images: sent });
       if (current === "menu-view") { renderMenu(); focusMenu(); }
@@ -471,9 +474,10 @@
     list.textContent = "";
     const by = { like: [], ask: [], skip: [] };
     for (const d of menu.dishes) by[d.verdict].push(d);
-    const likes = by.like.length;
-    $("menu-title").textContent = likes ? `${likes} good pick${likes === 1 ? "" : "s"} for you` : "Nothing sure for you";
-    $("menu-meta").textContent = [`${menu.dishes.length} dishes`, menu.cuisine].filter(Boolean).join(" · ");
+    // Everything he can have is "like" plus "ask"; the title counts both so nothing looks missing.
+    const can = by.like.length + by.ask.length;
+    $("menu-title").textContent = can ? `${can} dish${can === 1 ? "" : "es"} you can have` : "Nothing sure for you";
+    $("menu-meta").textContent = `${by.like.length} sure · ${by.ask.length} ask · ${by.skip.length} skip`;
     status("menu-status", menu.dishes.length ? "" : "No dishes could be read. Back, then snap the menu again, a little closer.");
     const sections = [["like", "YOU'LL LIKE"], ["ask", "ASK FIRST"], ["skip", "SKIP"]];
     for (const [k, label] of sections) {

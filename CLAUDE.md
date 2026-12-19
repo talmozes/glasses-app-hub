@@ -103,7 +103,7 @@ screens here: `/parcool/` and `/bonapp/`, through `/api/parcool/*` and `/api/bon
 - Bon App: shopping list (tick only, never delete) and recipes in cook mode. Method steps are split
   like Bon App's `public/js/recipeMethod.js`.
 - Bon App "Read a menu": the glasses camera (`getUserMedia`, Developer Mode, max 720×1280; a still is a
-  video frame drawn to a canvas, `ImageCapture.takePhoto` doesn't work) snaps up to 3 pages, asked for only
+  video frame drawn to a canvas, `ImageCapture.takePhoto` doesn't work) snaps up to 6 overlapping shots (the camera sees only part of a menu), asked for only
   from a pinch. `POST /api/bonapp/menu` → Bon App `POST /api/menu/read` (Claude vision + Tal's food
   preferences; allergies re-checked in code; no photo saved). Dishes come back like / ask / skip with an
   English one-liner. Dish photos come from Wikipedia (`GET /api/bonapp/photo?q=`, proxied and cached) and are

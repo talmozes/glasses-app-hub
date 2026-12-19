@@ -17,7 +17,7 @@
 //   POST /api/bonapp/tick              {id, checked}
 //   GET  /api/bonapp/recipes?q=        saved recipes (tonight's first is the screen's job)
 //   GET  /api/bonapp/recipe?id=        one recipe: ingredients and the method as steps
-//   POST /api/bonapp/menu              {images: [base64 JPEG, up to 3]} a restaurant menu, every dish
+//   POST /api/bonapp/menu              {images: [base64 JPEG, up to 6]} a restaurant menu, every dish
 //                                      explained in English and sorted like / ask / skip for Tal
 //                                      (Bon App's POST /api/menu/read; nothing is saved)
 //   GET  /api/bonapp/photo?q=          a typical photo of a dish, from Wikipedia (not the restaurant's)
@@ -167,7 +167,7 @@ const DATE = /^\d{4}-\d{2}-\d{2}$/;
 
 // ---------- Bon App: menu reading ----------
 
-const MENU_MAX_PAGES = 3;
+const MENU_MAX_PAGES = 6;
 const MENU_MAX_CHARS = 7_000_000; // per page, base64 (about 5 MB of JPEG)
 const VERDICTS = new Set(["like", "ask", "skip"]);
 const cut = (v, n) => String(v ?? "").trim().slice(0, n);
@@ -185,7 +185,15 @@ export function slimMenu(r) {
     reason: cut(d.reason, 160),
     photo: cut(d.photo_query || d.english_name || d.name, 100),
   })).filter((d) => d.name);
-  return { cuisine: cut(r?.cuisine, 40), language: cut(r?.language, 40), dishes };
+  // Overlapping shots of one menu: keep each dish once (Bon App is asked to, this makes sure).
+  const seen = new Set();
+  const unique = dishes.filter((d) => {
+    const k = d.name.toLowerCase().normalize("NFKD").replace(/[\u0300-\u036f]/g, "").replace(/\W+/g, " ").trim();
+    if (seen.has(k)) return false;
+    seen.add(k);
+    return true;
+  });
+  return { cuisine: cut(r?.cuisine, 40), language: cut(r?.language, 40), dishes: unique };
 }
 
 const WIKI_UA = "metappss-glasses/1.0 (https://metappss.com)";
