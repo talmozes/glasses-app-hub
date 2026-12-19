@@ -54,6 +54,7 @@
   }
   const toMin = (hm) => { const m = /^(\d{2}):(\d{2})$/.exec(hm || ""); return m ? +m[1] * 60 + +m[2] : null; };
   const fromMin = (n) => { const x = ((n % 1440) + 1440) % 1440; return `${String(Math.floor(x / 60)).padStart(2, "0")}:${String(x % 60).padStart(2, "0")}`; };
+  const hours = (m) => (m ? (m >= 60 ? `${Math.floor(m / 60)} h${m % 60 ? ` ${m % 60} min` : ""}` : `${m} min`) : "");
   const flightName = (f) => f.replace(/^([A-Z0-9]{2})(\d)/, "$1 $2");
 
   function dayWord(dateStr) {
@@ -95,8 +96,10 @@
       terminal: (L && L.terminal) || t.terminal || "",
       from: (L && L.from.code) || t.from || "",
       to: (L && L.to.code) || t.to || "",
-      fromCity: (L && L.from.city) || t.fromName || "",
-      toCity: (L && L.to.city) || t.toName || "",
+      fromCity: (L && L.from.city) || t.fromCity || t.fromName || "",
+      toCity: (L && L.to.city) || t.toCity || t.toName || "",
+      duration: (L && L.duration) || t.duration || 0,
+      lands: L ? clock(L.in.actual || L.in.est || L.in.sched, L.to.tz) : (t.arriveTime || ""),
     };
   }
 
@@ -219,6 +222,8 @@
     else pill.hidden = true;
     $("f-flight").textContent = flightName(t.flight);
     $("f-route").textContent = [f.fromCity && f.from ? `${f.fromCity} ${f.from}` : f.from, f.toCity && f.to ? `${f.toCity} ${f.to}` : f.to].filter(Boolean).join(" → ") || t.airline || "";
+    $("f-meta").textContent = [f.duration ? `${hours(f.duration)} flight` : "", f.lands ? `lands ${f.lands}` : ""].filter(Boolean).join(" · ");
+    $("f-meta").hidden = !$("f-meta").textContent;
     $("f-gate-l").textContent = f.terminal ? `Gate · T${f.terminal.replace(/^T/i, "")}` : "Gate";
     $("f-gate").textContent = f.gate || "–";
     $("f-seat").textContent = t.seat || "–";
@@ -290,6 +295,8 @@
       ["Cabin", t.cabin],
       ["Group", t.group],
       ["Aircraft", L && L.aircraft],
+      ["Route", [f.fromCity ? `${f.fromCity} ${f.from}` : f.from, f.toCity ? `${f.toCity} ${f.to}` : f.to].filter(Boolean).join(" → ")],
+      ["Flight time", hours(f.duration)],
       ["Lands", lands ? `${lands} local${L && L.terminalArr ? ` · T${L.terminalArr}` : ""}` : ""],
       ["Bags", L && L.baggage ? `Belt ${L.baggage}` : ""],
       ["Found in", t.found === "added by hand" ? "Added by hand" : (t.subject || t.found)],
@@ -311,7 +318,7 @@
     for (const t of trips) {
       const b = el("button", "focusable trip");
       b.append(el("b", null, `${flightName(t.flight)}${t.from && t.to ? ` · ${t.from} → ${t.to}` : ""}`));
-      b.append(el("span", null, `${dayWord(t.date)}${t.time ? ` ${t.time}` : ""} · ${t.seat ? `seat ${t.seat}` : "seat not assigned yet"}`));
+      b.append(el("span", null, `${dayWord(t.date)}${t.time ? ` ${t.time}` : ""}${t.duration ? ` · ${hours(t.duration)}` : ""} · ${t.seat ? `seat ${t.seat}` : "seat not assigned yet"}`));
       b.addEventListener("click", () => openTrip(t));
       list.append(b);
     }

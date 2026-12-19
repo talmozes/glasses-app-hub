@@ -16,6 +16,7 @@
 
 .flight { font-size: 36px; font-weight: 800; letter-spacing: -0.01em; line-height: 1.1; }
 .route { font-size: 23px; color: #d5dee3; }
+.meta { font-size: 20px; color: var(--quiet); }
 .cells { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; }
 .cell { border: 2px solid var(--line); border-radius: 22px; padding: 10px 18px; min-height: 108px; }
 .cell span { display: block; color: var(--quiet); font-size: 19px; }
@@ -36,7 +37,7 @@
 .alert b { font-size: 74px; line-height: 1.05; font-weight: 800; }
 .alert .quiet { font-size: 22px; }
 
-.kv { display: grid; grid-template-columns: auto 1fr; gap: 8px 22px; font-size: 22px; margin: 0; overflow: hidden; flex: 1 1 0; min-height: 0; align-content: start; }
+.kv { display: grid; grid-template-columns: auto 1fr; gap: 6px 22px; font-size: 21px; margin: 0; overflow: hidden; flex: 1 1 0; min-height: 0; align-content: start; }
 .kv dt { color: var(--quiet); }
 .kv dd { margin: 0; font-weight: 700; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 

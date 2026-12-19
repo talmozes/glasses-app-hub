@@ -28,6 +28,7 @@
 
 import { verifyAccess, codeIsValid, signedDeviceCookie, deviceIsPaired } from "./whatsapp.js";
 import { loadAccounts, accessToken, gmail, extractBody, htmlToText, decodeEntities } from "./mail.js";
+import { airport, airportsNamed, zonedToUtc } from "./airports.js";
 
 const COOKIE = "travel_device";
 const KV_KEY = "travel:data";
@@ -106,7 +107,21 @@ export function findDate(text, received, last = false) {
     add(m.index, validDate(y, b, a) || validDate(y, a, b));
   }
   found.sort((x, y) => x.index - y.index);
+  if (last === "all") return found;
   return found.length ? found[last ? found.length - 1 : 0] : null;
+}
+export const findDates = (text, received) => findDate(text, received, "all");
+
+// Minutes between two wall-clock times at two airports, when both airports are known.
+export function flightMinutes(from, depDate, depTime, to, arrDate, arrTime) {
+  const a = airport(from), b = airport(to);
+  if (!a || !b || !depDate || !depTime || !arrTime) return 0;
+  const dep = zonedToUtc(depDate, depTime, a.tz);
+  let arr = zonedToUtc(arrDate || depDate, arrTime, b.tz);
+  if (dep == null || arr == null) return 0;
+  if (!arrDate && arr < dep) arr += DAY; // lands the next day
+  const m = Math.round((arr - dep) / 60000);
+  return m > 0 && m < 24 * 60 ? m : 0;
 }
 
 const hhmm = (s) => {
@@ -154,6 +169,8 @@ export function fromReservation(r) {
     time: dep.time,
     departAt: dep.at,
     arriveTime: arr ? arr.time : "",
+    arriveDate: arr ? arr.date : "",
+    duration: (dep.at && arr && arr.at ? Math.round((arr.at - dep.at) / 60000) : flightMinutes(str(from.iataCode), dep.date, dep.time, str(to.iataCode), arr ? arr.date : "", arr ? arr.time : "")) || "",
     from: str(from.iataCode).toUpperCase(),
     fromName: str(from.name),
     to: str(to.iataCode).toUpperCase(),
@@ -229,8 +246,25 @@ export function fromText(text, received) {
   const one = flights.length === 1;
   const out = flights.map((f, i) => {
     const part = one ? t : t.slice(f.index, flights[i + 1] ? flights[i + 1].index : f.index + 1500);
+    const own = t.slice(f.index, flights[i + 1] ? flights[i + 1].index : f.index + 1500);
+    // Route: airport codes on their own lines after the flight (Virgin: "08 JAN / LHR / 11:50"),
+    // else airport names just before it (El Al: "LONDON HEATHROW ... TEL AVIV YAFO BEN GURION INTL  LY316"),
+    // else "TLV → LHR" near it.
+    let from = "", to = "";
+    const codes = [...own.matchAll(/(?:^|\n)[ \t]*([A-Z]{3})[ \t]*(?=\n|$)/g)].map((m) => m[1]).filter((c, k, a) => a.indexOf(c) === k);
+    const named = airportsNamed(t.slice(Math.max(0, f.index - 250), f.index)).slice(-2);
+    if (codes.length >= 2) [from, to] = codes;
+    else if (named.length === 2) [from, to] = named;
+    else { from = f.from; to = f.to; }
+    // Arrival: the next time after the departure in this flight's part, on the next date if one follows.
+    const times = [...own.matchAll(/(?:^|\D)(\d{1,2}:\d{2})(?!\d)/g)].map((m) => hhmm(m[1])).filter(Boolean);
+    const arriveTime = f.time && times[0] === f.time && times[1] ? times[1] : "";
+    const dates = findDates(own, received).map((d) => d.value);
+    const arriveDate = arriveTime ? (dates.find((d) => d >= f.date && d !== f.date) || (dates.filter((d) => d === f.date).length > 1 ? f.date : "")) : "";
+    const stated = /duration\s*:?\s*(\d{1,2}):(\d{2})/i.exec(own) || /(\d{1,2})\s*(?:h|hr|hrs|hours?)\s*,?\s*(\d{1,2})\s*(?:m|min|mins|minutes?)\b/i.exec(own);
+    const duration = stated ? +stated[1] * 60 + +stated[2] : flightMinutes(from, f.date, f.time, to, arriveDate, arriveTime);
     return {
-      flight: f.flight, date: f.date, time: f.time, from: f.from, to: f.to,
+      flight: f.flight, date: f.date, time: f.time, from, to, arriveTime, arriveDate, duration: duration || "",
       seat: seatOf((SEAT.exec(part) || [])[1]),
       boarding: hhmm((BOARD.exec(part) || [])[1]),
       gate: ((GATE.exec(part) || [])[1] || "").toUpperCase(),
@@ -477,6 +511,7 @@ export function liveSummary(f, at) {
     from: { code: o.code_iata || o.code || "", city: o.city || "", tz: o.timezone || "" },
     to: { code: d.code_iata || d.code || "", city: d.city || "", tz: d.timezone || "" },
     aircraft: f.aircraft_type || "",
+    duration: f.scheduled_out && f.scheduled_in ? Math.round((Date.parse(f.scheduled_in) - Date.parse(f.scheduled_out)) / 60000) : (f.filed_ete ? Math.round(f.filed_ete / 60) : 0),
   };
 }
 
@@ -511,7 +546,8 @@ export async function live(env, fetcher, trip, now = Date.now()) {
 // What the screens get for a trip (no email ids).
 function publicTrip(t) {
   const { source, edits, ...rest } = t;
-  return { ...rest, found: source ? (source.how === "markup" ? "email" : "email text") : "added by hand", subject: source ? source.subject : "" };
+  const a = airport(rest.from), b = airport(rest.to);
+  return { ...rest, fromCity: (a && a.city) || "", toCity: (b && b.city) || "", found: source ? (source.how === "markup" ? "email" : "email text") : "added by hand", subject: source ? source.subject : "" };
 }
 
 // Upcoming: not hidden, and not more than a few hours past departure.
