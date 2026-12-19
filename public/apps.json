@@ -5,5 +5,6 @@
   {"name": "Mail", "path": "/mail/", "icon": "@", "kind": "All inboxes"},
   {"name": "Parcool", "path": "/parcool/", "icon": "P", "kind": "Parking"},
   {"name": "Bon App", "path": "/bonapp/", "icon": "♨", "kind": "Shopping and recipes"},
-  {"name": "Travel", "path": "/travel/", "icon": "✈", "kind": "Flights"}
+  {"name": "Travel", "path": "/travel/", "icon": "✈", "kind": "Flights"},
+  {"name": "Food log", "path": "/food/", "icon": "◍", "kind": "Calories and nutrients"}
 ]
