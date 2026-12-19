@@ -435,7 +435,7 @@ export function allTrips(data) {
   const list = [...(data.manual || []), ...(data.found || []).filter((t) => !manualIds.has(t.id))];
   return list.map((t) => {
     const e = (data.edits || {})[t.id] || {};
-    return { ...t, seat: e.seat || t.seat || "", boarding: e.boarding || t.boarding || "", hidden: !!e.hidden || (!!t.dropped && !e.keep), kept: !!e.keep };
+    return { ...t, seat: e.seat || t.seat || "", boarding: e.boarding || t.boarding || "", hidden: !!e.hidden || (!!t.dropped && !e.keep), hiddenByYou: !!e.hidden, kept: !!e.keep };
   }).sort((a, b) => departGuess(a) - departGuess(b));
 }
 
