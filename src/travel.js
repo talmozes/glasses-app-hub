@@ -35,6 +35,8 @@ const KV_KEY = "travel:data";
 const FA = "https://aeroapi.flightaware.com/aeroapi";
 const BATCH = "https://gmail.googleapis.com/batch/gmail/v1";
 const SCAN_EVERY = 6 * 3600_000;
+// Bump when the email reading changes: saved flights from an older version are read again on the next open.
+const PARSER = 3;
 const PER_ACCOUNT = 40;
 const DAY = 86400_000;
 
@@ -457,6 +459,7 @@ export async function scan(env, fetcher, now = Date.now()) {
   data.found = mergeFlights(mine).filter((t) => Date.parse(t.date) >= keepFrom);
   data.traveller = traveller;
   data.scannedAt = now;
+  data.parser = PARSER;
   data.errors = errors;
   data.accounts = accounts.length;
   await saveData(env, data);
@@ -578,7 +581,7 @@ export async function handleTravel(request, env, ctx, route, deps = {}) {
     let data = await loadData(env);
     const canScan = env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET;
     const rescan = url.searchParams.get("rescan") === "1" && now - data.scannedAt > 120_000;
-    if (canScan && (!data.scannedAt || rescan)) data = await scan(env, fetcher, now);
+    if (canScan && (!data.scannedAt || data.parser !== PARSER || rescan)) data = await scan(env, fetcher, now);
     else if (canScan && now - data.scannedAt > SCAN_EVERY && ctx) ctx.waitUntil(scan(env, fetcher, now).catch(() => {}));
     const trips = upcoming(data, now);
     const next = trips[0] ? { ...publicTrip(trips[0]), live: await live(env, fetcher, trips[0], now) } : null;
@@ -606,7 +609,8 @@ export async function handleTravelSetup(request, env, route, deps = {}) {
   const body = request.method === "POST" ? await request.json().catch(() => ({})) : {};
 
   if (route === "trips" && request.method === "GET") {
-    const data = await loadData(env);
+    let data = await loadData(env);
+    if (data.scannedAt && data.parser !== PARSER && env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET) data = await scan(env, fetcher, now);
     return json({
       trips: allTrips(data).filter((t) => departGuess(t) > now - 3 * DAY).map(publicTrip),
       scannedAt: data.scannedAt,

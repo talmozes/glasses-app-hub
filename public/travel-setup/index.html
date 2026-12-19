@@ -99,7 +99,8 @@
           const tr = document.createElement("tr");
           if (t.hidden) tr.className = "hidden";
           tr.append(cell(`${t.flight}${t.from && t.to ? ` ${t.from} → ${t.to}` : ""}`));
-          tr.append(cell(`${t.date}${t.time ? ` ${t.time}` : ""}`));
+          const len = t.duration ? ` · ${Math.floor(t.duration / 60)} h ${t.duration % 60} min` : "";
+          tr.append(cell(`${t.date}${t.time ? ` ${t.time}` : ""}${t.arriveTime ? ` → ${t.arriveTime}` : ""}${len}`));
           const bk = cell(t.pnr || "");
           const whyText = t.dropped && !t.kept ? (t.dropped === "cancelled" ? "Cancelled" : "Changed in a later email") : t.hiddenByYou ? "Hidden by you" : "";
           if (whyText) { const why = document.createElement("div"); why.className = "live"; why.textContent = whyText; bk.append(why); }
