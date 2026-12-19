@@ -122,6 +122,37 @@
     }
   });
 
+  // The glasses keep a web app alive (paused) instead of reloading it, so after a deploy an open
+  // app would keep running the old code. When the app comes back on screen, compare the deploy
+  // id with the one it loaded with and reload if it changed: only on the app's first screen
+  // (no nested view open) and not while typing; otherwise when Back returns to the first screen.
+  let loadedVersion = null;
+  let updatePending = false;
+  // Nested views pushState; count how deep each history entry is so we know the first screen.
+  const depth = () => (history.state && history.state._depth) || 0;
+  const push = history.pushState.bind(history), replace = history.replaceState.bind(history);
+  history.pushState = (st, ...rest) => push({ ...(st || {}), _depth: depth() + 1 }, ...rest);
+  history.replaceState = (st, ...rest) => replace({ ...(st || {}), _depth: depth() }, ...rest);
+  const atTopView = () => depth() === 0 && !(document.activeElement && /INPUT|TEXTAREA/.test(document.activeElement.tagName));
+  async function deployVersion() {
+    try {
+      const res = await fetch("/api/version", { cache: "no-store" });
+      return res.ok ? (await res.json()).version : null;
+    } catch { return null; }
+  }
+  async function checkForUpdate() {
+    if (document.visibilityState !== "visible" || !loadedVersion) return;
+    const v = await deployVersion();
+    if (v && v !== loadedVersion) {
+      updatePending = true;
+      if (atTopView()) location.reload();
+    }
+  }
+  deployVersion().then((v) => { loadedVersion = v; });
+  document.addEventListener("visibilitychange", checkForUpdate);
+  window.addEventListener("pageshow", (e) => { if (e.persisted) checkForUpdate(); });
+  window.addEventListener("popstate", () => { if (updatePending) setTimeout(() => { if (atTopView()) location.reload(); }, 0); });
+
   window.Glasses = {
     onBack(fn) { backHandler = fn; },
     onEdge(fn) { edgeHandler = fn; },

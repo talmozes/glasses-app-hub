@@ -10,6 +10,7 @@
 //   /api/parcool/*, /api/bonapp/*  Tal's own apps parcool.ai and bon-app.ai (src/ownapps.js; paired devices only)
 //   /api/travel/*                 Travel copilot: flights from Gmail + FlightAware (src/travel.js; paired devices only)
 //   /api/travel-setup/*           laptop page for the found flights (src/travel.js; Access only)
+//   GET /api/version              id of the deploy, so open glasses apps can reload after one
 //   GET /api/apps                 app list for the hub, in Tal's order (src/hub.js)
 //   /api/hub-setup/*              laptop page that orders and hides hub apps (src/hub.js; Access only)
 //   GET /api/yt/trending          most popular embeddable videos
@@ -191,6 +192,7 @@ export default {
     }
     if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
     if (url.pathname === "/api/apps") return handleApps(request, env);
+    if (url.pathname === "/api/version") return json({ version: env.CF_VERSION_METADATA?.id || "dev" });
     if (url.pathname.startsWith("/api/hub-setup/")) {
       return handleHubSetup(request, env, url.pathname.slice("/api/hub-setup/".length));
     }

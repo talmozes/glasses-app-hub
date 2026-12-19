@@ -15,6 +15,8 @@ Web apps for Meta Ray-Ban Display, hosted as a Cloudflare Worker with static ass
 - Keep focus off embedded iframes (`tabindex=-1`, `pointer-events:none`) or pinches go to them.
 - `<meta name="mrbd-web-app-capable" content="yes">` in every app's head. Icons are PNG ≥ 52 px; no SVG icons.
 - Text entry: `type="search"` or `text` inputs only (the on-glasses composer doesn't work on password fields).
+- The glasses keep apps alive (paused), so `nav.js` reloads an app when `/api/version` (deploy id) changed:
+  on return to screen, only on the first view (history depth 0, tracked by wrapping pushState) and not while typing.
 - Never navigate to another domain; fetch outside data through `/api/*` routes in `src/worker.js`.
 
 ## Adding an app
