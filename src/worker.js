@@ -1,5 +1,7 @@
 // Worker entry: serves the static apps in public/ and the /api routes.
 //
+//   Site lock (src/sitelock.js): every page and API needs the paired device cookie or Access.
+//   /api/device/*                 pair the glasses once for the whole site
 //   /api/whatsapp/*               WhatsApp app (see src/whatsapp.js; paired devices only)
 //   /api/pair/code                pairing code for the laptop page /pair (behind Cloudflare Access);
 //                                 /api/whatsapp-pair/code is the old name, kept as an alias
@@ -25,6 +27,7 @@ import { handleMapsSetup } from "./places.js";
 import { handleMail, handleMailSetup } from "./mail.js";
 import { handleOwnApp } from "./ownapps.js";
 import { handleTravel, handleTravelSetup } from "./travel.js";
+import { withSiteLock } from "./sitelock.js";
 
 const API = "https://www.googleapis.com/youtube/v3";
 
@@ -151,6 +154,7 @@ async function handleApps(request, env) {
 }
 
 export default {
+  // Every page and API is for Tal's paired devices only (src/sitelock.js).
   async fetch(request, env, ctx) {
     const url = new URL(request.url);
     // One canonical address: www.metappss.com -> metappss.com (keeps each
@@ -159,6 +163,13 @@ export default {
       url.hostname = url.hostname.slice(4);
       return Response.redirect(url.toString(), 301);
     }
+    return withSiteLock(request, env, () => route(request, env, ctx));
+  },
+};
+
+async function route(request, env, ctx) {
+  {
+    const url = new URL(request.url);
     // The pairing page started as /whatsapp-pair; it now serves every app at /pair.
     // Old links still work. Both paths must stay behind Cloudflare Access.
     if (url.pathname === "/whatsapp-pair" || url.pathname.startsWith("/whatsapp-pair/")) {
@@ -203,5 +214,5 @@ export default {
     }
     if (url.pathname.startsWith("/api/")) return json({ error: "not found" }, 404);
     return env.ASSETS.fetch(request);
-  },
-};
+  }
+}

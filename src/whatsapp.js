@@ -142,12 +142,12 @@ export async function deviceIsPaired(request, env, now = Date.now(), name = COOK
 
 // Wrong codes are slowed down per address (best effort: per Worker instance).
 const misses = new Map();
-function tooManyMisses(ip, now = Date.now()) {
+export function tooManyMisses(ip, now = Date.now()) {
   const list = (misses.get(ip) || []).filter((t) => now - t < 10 * 60_000);
   misses.set(ip, list);
   return list.length >= 10;
 }
-function recordMiss(ip, now = Date.now()) {
+export function recordMiss(ip, now = Date.now()) {
   if (misses.size > 5000) misses.clear();
   misses.set(ip, [...(misses.get(ip) || []), now]);
 }
