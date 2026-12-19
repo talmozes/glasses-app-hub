@@ -201,12 +201,12 @@ async function route(request, env, ctx) {
     if (url.pathname.startsWith("/api/maps/")) {
       return handleMaps(request, env, ctx, url.pathname.slice("/api/maps/".length));
     }
-    if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
-    if (url.pathname === "/api/apps") return handleApps(request, env);
-    if (url.pathname === "/api/version") return json({ version: env.CF_VERSION_METADATA?.id || "dev" });
     if (url.pathname.startsWith("/api/hub-setup/")) {
       return handleHubSetup(request, env, url.pathname.slice("/api/hub-setup/".length));
     }
+    if (request.method !== "GET") return json({ error: "method not allowed" }, 405);
+    if (url.pathname === "/api/apps") return handleApps(request, env);
+    if (url.pathname === "/api/version") return json({ version: env.CF_VERSION_METADATA?.id || "dev" });
     if (url.pathname.startsWith("/api/yt/")) {
       return handleYouTube(request, env, ctx, url.pathname.slice("/api/yt/".length));
     }
