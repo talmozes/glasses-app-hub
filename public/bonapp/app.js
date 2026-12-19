@@ -363,7 +363,7 @@
       return;
     }
     try {
-      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 1280 } }, audio: false });
+      stream = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 4096 } }, audio: false }); // the camera's largest size
       if (current !== "cam-view") { stopCamera(); return; }
       $("cam-video").srcObject = stream;
       await $("cam-video").play().catch(() => {});
@@ -393,15 +393,51 @@
     $("cam-tip").textContent = n >= MAX_PAGES ? "That's the most. Pinch Read." : n ? "Snap the next part of the menu (overlap is fine), or Read." : "Snap each part of the menu. Overlap is fine: each dish is listed once.";
     $("cam-tip").classList.toggle("ok", !!n);
   }
-  function snap() {
-    const v = $("cam-video");
-    if (!stream || !v.videoWidth) { status("cam-status", "The camera isn't ready yet."); return; }
-    const scale = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+  // How sharp a frame is: variance of a simple edge filter on a small grey copy. Text that is in
+  // focus has strong edges; a frame blurred by head movement has weak ones.
+  function sharpness(v) {
+    const w = 320, h = Math.max(1, Math.round((v.videoHeight / v.videoWidth) * 320));
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(v, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    const grey = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) grey[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
+    let sum = 0, sum2 = 0, n = 0;
+    for (let y = 1; y < h - 1; y++) for (let x = 1; x < w - 1; x++) {
+      const i = y * w + x;
+      const lap = 4 * grey[i] - grey[i - 1] - grey[i + 1] - grey[i - w] - grey[i + w];
+      sum += lap; sum2 += lap * lap; n++;
+    }
+    return n ? sum2 / n - (sum / n) ** 2 : 0;
+  }
+  function frameJpeg(v) {
+    const scale = Math.min(1, 2048 / Math.max(v.videoWidth, v.videoHeight));
     const c = document.createElement("canvas");
     c.width = Math.round(v.videoWidth * scale);
     c.height = Math.round(v.videoHeight * scale);
     c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
-    pages.push(c.toDataURL("image/jpeg", 0.88).split(",")[1]);
+    return c.toDataURL("image/jpeg", 0.92).split(",")[1];
+  }
+  let snapping = false;
+  // A pinch takes 5 frames over about half a second and keeps the sharpest, because a pinch moves
+  // the head a little and small menu text blurs easily.
+  async function snap() {
+    const v = $("cam-video");
+    if (!stream || !v.videoWidth) { status("cam-status", "The camera isn't ready yet."); return; }
+    if (snapping || pages.length >= MAX_PAGES) return;
+    snapping = true;
+    $("snap-btn").textContent = "Hold still…";
+    let best = null, bestScore = -1;
+    for (let i = 0; i < 5; i++) {
+      await new Promise((r) => setTimeout(r, i === 0 ? 150 : 100));
+      const score = sharpness(v);
+      if (score > bestScore) { bestScore = score; best = frameJpeg(v); }
+    }
+    snapping = false;
+    if (current !== "cam-view" || !best) return;
+    pages.push(best);
     renderCam();
     Glasses.focus(pages.length >= MAX_PAGES ? $("read-btn") : $("snap-btn"));
   }
@@ -472,14 +508,16 @@
   function renderMenu() {
     const list = $("menu-list");
     list.textContent = "";
-    const by = { like: [], ask: [], skip: [] };
-    for (const d of menu.dishes) by[d.verdict].push(d);
-    // Everything he can have is "like" plus "ask"; the title counts both so nothing looks missing.
+    // Only what he can eat: Bon App's "skip" dishes are counted by the Worker, never listed.
+    const by = { like: [], ask: [] };
+    for (const d of menu.dishes) if (by[d.verdict]) by[d.verdict].push(d);
     const can = by.like.length + by.ask.length;
-    $("menu-title").textContent = can ? `${can} dish${can === 1 ? "" : "es"} you can have` : "Nothing sure for you";
-    $("menu-meta").textContent = `${by.like.length} sure · ${by.ask.length} ask · ${by.skip.length} skip`;
-    status("menu-status", menu.dishes.length ? "" : "No dishes could be read. Back, then snap the menu again, a little closer.");
-    const sections = [["like", "YOU'LL LIKE"], ["ask", "ASK FIRST"], ["skip", "SKIP"]];
+    $("menu-title").textContent = can ? `${can} dish${can === 1 ? "" : "es"} for you` : "Nothing for you yet";
+    $("menu-meta").textContent = `of ${menu.read} read`;
+    const blurry = menu.unreadable ? `${menu.unreadable} more line${menu.unreadable === 1 ? " was" : "s were"} too blurry to read. Snap closer to get ${menu.unreadable === 1 ? "it" : "them"} too.` : "";
+    status("menu-status", !menu.read ? "Nothing could be read clearly. Back, then snap again closer, holding still." : !can ? `None of the ${menu.read} dishes read suits you. ${blurry}` : "");
+    if (can && blurry) list.append(el("p", "blurry", blurry));
+    const sections = [["like", "YOU'LL LIKE"], ["ask", "MAYBE: ASK FIRST"]];
     for (const [k, label] of sections) {
       if (!by[k].length) continue;
       list.append(el("p", `sec ${k}`, `${label} · ${by[k].length}`));
@@ -490,7 +528,7 @@
     if (menu) renderMenu();
     // Back from a dish lands on that dish again.
     const rows = [...$("menu-list").querySelectorAll(".dishrow")];
-    const again = dish && menu ? rows[menu.dishes.filter((d) => d.verdict === "like").concat(menu.dishes.filter((d) => d.verdict === "ask"), menu.dishes.filter((d) => d.verdict === "skip")).indexOf(dish)] : null;
+    const again = dish && menu ? rows[menu.dishes.filter((d) => d.verdict === "like").concat(menu.dishes.filter((d) => d.verdict === "ask")).indexOf(dish)] : null;
     if (again) Glasses.focus(again); else focusFirstIn("menu-list");
   }
 
@@ -503,7 +541,7 @@
     $("d-english").textContent = d.english;
     $("d-explain").textContent = d.explanation || d.line;
     $("d-why").className = `focusable box-card ${d.verdict}`;
-    $("d-why-label").textContent = { like: "WHY IT SUITS YOU", ask: "ASK FIRST", skip: "WHY TO SKIP IT" }[d.verdict];
+    $("d-why-label").textContent = { like: "WHY IT SUITS YOU", ask: "ASK FIRST" }[d.verdict] || "NOTE";
     $("d-reason").textContent = d.reason;
     $("d-usual").hidden = !d.usually.length;
     $("d-ings").textContent = d.usually.join(", ");

@@ -193,7 +193,15 @@ export function slimMenu(r) {
     seen.add(k);
     return true;
   });
-  return { cuisine: cut(r?.cuisine, 40), language: cut(r?.language, 40), dishes: unique };
+  // Tal wants only what he can eat on the glasses: "skip" dishes are counted, not listed.
+  return {
+    cuisine: cut(r?.cuisine, 40),
+    language: cut(r?.language, 40),
+    read: Number.isInteger(r?.read) ? r.read : unique.length,
+    unreadable: Number.isInteger(r?.unreadable) ? r.unreadable : 0,
+    skipped: unique.filter((d) => d.verdict === "skip").length,
+    dishes: unique.filter((d) => d.verdict !== "skip"),
+  };
 }
 
 const WIKI_UA = "metappss-glasses/1.0 (https://metappss.com)";

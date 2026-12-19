@@ -82,3 +82,4 @@
 .box-card.like .label { color: #5cf09a; } .box-card.ask .label { color: #ffc85c; } .box-card.skip .label { color: #ff9a8a; }
 .quiet-label { color: var(--quiet); }
 .disclaimer { margin: 0; font-size: 15px; color: var(--quiet); flex: none; }
+.blurry { margin: 0; font-size: 15px; color: #ffc85c; flex: none; }
