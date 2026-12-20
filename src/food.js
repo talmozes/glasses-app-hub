@@ -19,7 +19,7 @@
 //   GET  /api/food/week?date=          7 days of totals ending on date (vitamins: daily average)
 //   POST /api/food/snap        {date, hour, images: [1-2 base64 JPEG], note?}  read, log, return the meal
 //   POST /api/food/say         {date, hour, note}                     a meal said in words, logged
-//   POST /api/food/portion     {date, id, index, grams}               fix one food's amount (0 = remove)
+//   POST /api/food/portion     {date, id, index, grams | count}       fix one food's amount (0 = remove); count = pieces eaten
 //   POST /api/food/details     {date, id, note}                       revise the meal by what was said
 //   POST /api/food/recipe      {date, id, recipe_id, people}          it was this Bon App recipe, for N people
 //   POST /api/food/leftovers   {date, id, image}                      take off what is still on the plate
@@ -155,7 +155,20 @@ export function itemFromEstimate(it) {
   const grams = Math.max(1, num(it.grams));
   const perGram = {};
   for (const k of KEYS) perGram[k] = num(it.nutrients?.[k]) / grams;
-  return { name: String(it.name || "Food").slice(0, 80), grams: Math.round(grams), confidence: it.confidence || "guess", query: it.usda_query || it.name, perGram, source: "estimate" };
+  const item = { name: String(it.name || "Food").slice(0, 80), grams: Math.round(grams), confidence: it.confidence || "guess", query: it.usda_query || it.name, perGram, source: "estimate" };
+  // Foods in pieces (cookies, slices): keep one piece's weight so the amount can be a count. Pieces on a
+  // shared tray or in a packet are logged as one piece until Tal says how many he ate (Tal, 20 Dec: a
+  // tray of Oreos was logged whole).
+  const pieceGrams = num(it.piece_grams), pieces = Math.round(num(it.pieces));
+  if (pieceGrams > 0 && pieces >= 1) {
+    item.pieceGrams = Math.round(pieceGrams * 10) / 10;
+    item.pieces = pieces;
+    if (it.shared && pieces > 1) {
+      item.grams = Math.max(1, Math.round(pieceGrams));
+      item.ask = true;
+    }
+  }
+  return item;
 }
 
 // USDA values replace the estimate when they are plausible for this food: a wrong match (a dish
@@ -249,7 +262,8 @@ async function saveDay(env, date, day) {
 }
 
 function publicItem(it) {
-  return { name: it.name, grams: it.grams, confidence: it.confidence, source: it.source, usda: it.usda || null, ...rounded(itemTotals(it)) };
+  const pieces = it.pieceGrams ? { pieceGrams: it.pieceGrams, pieces: it.pieces, count: Math.round((it.grams / it.pieceGrams) * 2) / 2, ask: !!it.ask } : {};
+  return { name: it.name, grams: it.grams, confidence: it.confidence, source: it.source, usda: it.usda || null, ...pieces, ...rounded(itemTotals(it)) };
 }
 function publicMeal(m) {
   return {
@@ -385,6 +399,7 @@ export async function handleFood(request, env, route, deps = {}) {
       const src = (await loadDay(env, from.date)).meals.find((m) => m.id === from.id);
       if (!src) return json({ error: "That meal is gone" }, 404);
       const meal = { ...structuredClone(src), id: newId(), time, slot: slotFor(b.hour), leftovers: null, how: "again" };
+      for (const it of meal.items) delete it.ask;
       return json(await addMeal(env, fetcher, date, meal, b.hour));
     }
     if (route === "recipe-add") {
@@ -407,10 +422,13 @@ export async function handleFood(request, env, route, deps = {}) {
       return json({ ok: true });
     }
     if (route === "portion") {
-      const i = Number(b.index), grams = Number(b.grams);
-      if (!Number.isInteger(i) || !meal.items[i] || !(grams >= 0 && grams < 5000)) return json({ error: "need index and grams" }, 400);
+      const i = Number(b.index), it = meal.items[i];
+      const count = b.count == null ? null : Number(b.count);
+      if (count != null && !(it?.pieceGrams && count >= 0 && count <= 200 && Number.isInteger(count * 2))) return json({ error: "need a count" }, 400);
+      const grams = count != null ? count * it.pieceGrams : Number(b.grams);
+      if (!Number.isInteger(i) || !it || !(grams >= 0 && grams < 5000)) return json({ error: "need index and grams" }, 400);
       if (grams === 0) meal.items.splice(i, 1);
-      else meal.items[i].grams = Math.round(grams);
+      else { it.grams = Math.max(1, Math.round(grams)); delete it.ask; }
       if (!meal.items.length) day.meals = day.meals.filter((m) => m !== meal);
     } else if (route === "details") {
       needBonApp();

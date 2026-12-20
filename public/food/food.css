@@ -75,6 +75,9 @@
 .recipe .k { font-size: 20px; font-weight: 700; }
 .recipe.picked { border-color: var(--good); }
 .small-label { margin: 0; font-size: 16px; flex: none; }
+.ask { flex: none; display: flex; flex-direction: column; gap: 8px; border: 2px solid var(--accent); border-radius: 18px; padding: 10px 12px; }
+.ask-q { margin: 0; font-size: 19px; font-weight: 700; line-height: 1.25; }
+.ask-q span { font-weight: 400; color: var(--quiet, #aaa); }
 .people { display: flex; gap: 8px; flex: none; }
 .people .chip-btn { flex: 1; min-height: 58px; font-size: 22px; }
 .summary { border: 2px solid var(--line); border-radius: 16px; padding: 8px 14px; font-size: 18px; display: flex; justify-content: space-between; gap: 10px; flex: none; }
