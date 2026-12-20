@@ -151,8 +151,10 @@ recipe he cooked + how many people it fed, leftovers snap, left/right portion fi
 - Claude names foods + grams + an estimate; USDA FoodData Central (Worker secret `USDA_API_KEY`, free key)
   replaces the estimate per food only when plausible (0.5-2x the estimate's kcal/g). Without the key everything
   works on estimates. USDA lookups cached in KV 90 days (`food:usda:<query>`).
-- Log in KV `PLACES`, `food:day:<YYYY-MM-DD>` (the glasses' local date), nutrients stored per gram per food so
-  portion fixes scale. Targets cached 15 min (`food:goals`).
+- Log in the Durable Object `FoodLog` (`src/foodstore.js`, binding `FOOD_LOG`, one instance "tal"), key
+  `day:<YYYY-MM-DD>` (the glasses' local date), nutrients stored per gram per food so portion fixes scale. Not KV:
+  KV reads can be stale right after a write (a deleted meal stayed in today's macros, and an edit from a stale
+  day would bring it back). Days in KV `food:day:<date>` from before the move are copied over on first read. Targets cached 15 min (`food:goals`).
 - Branded foods go by brand ("Oreo cookies"; the USDA query is the generic food). Foods in pieces carry one piece's
   weight (`pieceGrams`); pieces on a shared tray or in a packet are logged as ONE piece and the meal screen asks
   "How many did you eat?" (Tal's first snap, a tray of Oreos, was logged whole). `portion` takes `count`; left/right

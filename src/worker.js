@@ -149,6 +149,9 @@ async function handleYouTube(request, env, ctx, route) {
   return response;
 }
 
+// The food log's Durable Object class (wrangler.jsonc binding FOOD_LOG).
+export { FoodLog } from "./foodstore.js";
+
 export default {
   // Every page and API is for Tal's paired devices only (src/sitelock.js).
   async fetch(request, env, ctx) {

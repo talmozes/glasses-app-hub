@@ -254,10 +254,26 @@ function left(totals, targets) {
   return out;
 }
 
+// The log lives in a Durable Object (one for Tal), not KV: KV is eventually consistent, so a read right
+// after a write could return the old day (Tal, 20 Dec: a deleted meal stayed in today's macros), and a
+// change made from that stale day would bring deleted meals back. Days logged in KV before the move are
+// copied over the first time they are read. Without the binding (tests) it falls back to KV.
+function foodStore(env) {
+  return env.FOOD_LOG ? env.FOOD_LOG.get(env.FOOD_LOG.idFromName("tal")) : null;
+}
 async function loadDay(env, date) {
-  return (await env.PLACES.get(`food:day:${date}`, "json")) || { meals: [] };
+  const store = foodStore(env);
+  if (store) {
+    const day = await store.getDay(date);
+    if (day) return day;
+  }
+  const old = await env.PLACES.get(`food:day:${date}`, "json");
+  if (store && old) await store.putDay(date, old);
+  return old || { meals: [] };
 }
 async function saveDay(env, date, day) {
+  const store = foodStore(env);
+  if (store) return store.putDay(date, day);
   await env.PLACES.put(`food:day:${date}`, JSON.stringify(day), { expirationTtl: DAY_TTL });
 }
 
@@ -520,3 +536,4 @@ async function withAfter(env, fetcher, day, meal, hour) {
   const still = day.meals.includes(meal);
   return { meal: still ? publicMeal(meal) : null, left: left(totals, targets), targets, headsUp: headsUp(totals, targets, hour), usda: !!env.USDA_API_KEY };
 }
+
