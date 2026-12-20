@@ -41,6 +41,7 @@
     <p class="message" id="f-status">Loading your flights…</p>
     <div class="btns">
       <button class="focusable btn" id="details-btn" data-autofocus hidden>Details</button>
+      <button class="focusable btn" id="lounges-btn" hidden>Lounges</button>
       <button class="focusable btn" id="trips-btn">Trips</button>
       <button class="focusable btn" id="rescan-btn" hidden>Check mail</button>
     </div>
@@ -86,6 +87,34 @@
     </div>
     <div class="list" id="t-list"></div>
     <p class="message" id="t-status" hidden></p>
+  </main>
+
+  <!-- 5. Lounges in the terminal you fly from -->
+  <main class="screen" id="lounges-view" hidden>
+    <div class="row spread">
+      <h1 class="subtitle" id="l-title">Lounges</h1>
+      <span class="quiet small" id="l-where"></span>
+    </div>
+    <div class="list" id="l-list"></div>
+    <p class="message" id="l-status" hidden></p>
+  </main>
+
+  <!-- 6. One lounge: where it is -->
+  <main class="screen" id="lounge-view" hidden>
+    <div class="row spread">
+      <span class="subtitle clip" id="g-name"></span>
+      <span class="quiet small" id="g-walk"></span>
+    </div>
+    <div class="lmap"><img id="g-map" alt="" tabindex="-1"></div>
+    <div class="g-info">
+      <span class="tag" id="g-entry"></span>
+      <span class="quiet" id="g-hours"></span>
+    </div>
+    <p class="g-text" id="g-text" dir="auto"></p>
+    <div class="btns">
+      <button class="focusable btn" id="g-back">Back</button>
+      <button class="focusable btn" id="g-flight">Flight</button>
+    </div>
   </main>
 
   <script src="./app.js"></script>

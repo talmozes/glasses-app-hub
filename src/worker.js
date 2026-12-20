@@ -10,7 +10,7 @@
 //   /api/mail/*                   Mail app: Tal's Google accounts (src/mail.js; paired devices only)
 //   /api/mail-setup/*             laptop page that connects Google accounts (src/mail.js; Access only)
 //   /api/parcool/*, /api/bonapp/*  Tal's own apps parcool.ai and bon-app.ai (src/ownapps.js; paired devices only)
-//   /api/travel/*                 Travel copilot: flights from Gmail + FlightAware (src/travel.js; paired devices only)
+//   /api/travel/*                 Travel copilot: flights from Gmail + FlightAware, lounges (src/travel.js, src/lounges.js; paired devices only)
 //   /api/travel-setup/*           laptop page for the found flights (src/travel.js; Access only)
 //   /api/food/*                   Food log: plate photos read by Bon App, nutrients, daily targets (src/food.js)
 //   GET /api/version              id of the deploy, so open glasses apps can reload after one
