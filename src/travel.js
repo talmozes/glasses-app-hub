@@ -26,6 +26,7 @@
 // WA_BRIDGE_TOKEN (pairing), KV binding PLACES (keys "travel:data" and "travel:fa:<flight>:<date>").
 // Only flight details are stored, never the emails.
 
+import { loungesAt, present, MEMBERSHIPS, DEFAULT_MEMBERSHIPS } from "./lounges.js";
 import { verifyAccess, codeIsValid, signedDeviceCookie, deviceIsPaired } from "./whatsapp.js";
 import { loadAccounts, accessToken, gmail, extractBody, htmlToText, decodeEntities } from "./mail.js";
 import { airport, airportsNamed, zonedToUtc } from "./airports.js";
@@ -594,6 +595,36 @@ export async function handleTravel(request, env, ctx, route, deps = {}) {
     if (!t) return json({ error: "not found" }, 404);
     return json({ trip: { ...publicTrip(t), live: await live(env, fetcher, t, now) } });
   }
+
+  // Lounges in the terminal this flight leaves from (src/lounges.js). near = the phone's location, optional.
+  if (route === "lounges" && request.method === "GET") {
+    if (!env.MAPS_API_KEY) return json({ error: "Maps isn't set up yet (MAPS_API_KEY)" }, 503);
+    const data = await loadData(env);
+    const id = url.searchParams.get("id");
+    const t = id ? allTrips(data).find((x) => x.id === id) : upcoming(data, now)[0];
+    if (!t) return json({ error: "No flight to find lounges for" }, 404);
+    const L = await live(env, fetcher, t, now);
+    const code = (L && !L.off && L.from && L.from.code) || t.from;
+    if (!code) return json({ error: "This flight's airport isn't known yet" }, 404);
+    const terminal = (L && !L.off && L.terminal) || t.terminal || "";
+    const m = /^(-?\d+(?:\.\d+)?),\s*(-?\d+(?:\.\d+)?)$/.exec(url.searchParams.get("near") || "");
+    const near = m ? { lat: +m[1], lng: +m[2] } : null;
+    const a = airport(code);
+    try {
+      const lounges = await loungesAt(env, fetcher, code, terminal, now);
+      return json({
+        airport: code,
+        city: (a && a.city) || "",
+        terminal,
+        lounges: present(lounges, {
+          airline: t.flight.slice(0, 2), cabin: t.cabin || "", tz: (L && !L.off && L.from && L.from.tz) || (a && a.tz) || "UTC",
+          memberships: data.memberships || DEFAULT_MEMBERSHIPS, near, now,
+        }),
+      });
+    } catch (e) {
+      return json({ error: `Lounges can't be found right now (${e.message})` }, 502);
+    }
+  }
   return json({ error: "not found" }, 404);
 }
 
@@ -618,6 +649,8 @@ export async function handleTravelSetup(request, env, route, deps = {}) {
       accounts: (await loadAccounts(env)).length,
       flightaware: !!env.FLIGHTAWARE_API_KEY,
       passenger: data.passenger || "",
+      memberships: data.memberships || DEFAULT_MEMBERSHIPS,
+      membershipNames: MEMBERSHIPS,
       traveller: data.traveller || "",
       mail: !!(env.GOOGLE_CLIENT_ID && env.GOOGLE_CLIENT_SECRET),
     });
@@ -658,6 +691,11 @@ export async function handleTravelSetup(request, env, route, deps = {}) {
     return json({ ok: true });
   }
 
+  if (route === "memberships" && request.method === "POST") {
+    data.memberships = (Array.isArray(body.memberships) ? body.memberships : []).filter((k) => MEMBERSHIPS[k]);
+    await saveData(env, data);
+    return json({ ok: true, memberships: data.memberships });
+  }
   if (route === "settings" && request.method === "POST") {
     data.passenger = String(body.passenger || "").toUpperCase().replace(/[^A-Z' /-]/g, "").trim().slice(0, 60);
     await saveData(env, data);

@@ -73,7 +73,7 @@ export const AIRPORTS = [
   ["MEX", "Mexico City", "America/Mexico_City", ["MEXICO CITY"]],
 ];
 
-const BY_CODE = new Map(AIRPORTS.map(([code, city, tz]) => [code, { code, city, tz }]));
+const BY_CODE = new Map(AIRPORTS.map(([code, city, tz, words]) => [code, { code, city, tz, name: words[0] }]));
 export const airport = (code) => BY_CODE.get(String(code || "").toUpperCase()) || null;
 
 // Airports named in a piece of text, in the order of their last mention (by names like "HEATHROW").

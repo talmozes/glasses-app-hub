@@ -25,6 +25,7 @@
     .small { font-size: 14px; color: #8d9aa3; }
     .row { display: flex; flex-wrap: wrap; gap: 10px; align-items: end; }
     .row label { display: flex; flex-direction: column; gap: 4px; font-size: 13px; color: #b8c4cc; }
+    .row label.check { flex-direction: row; align-items: center; gap: 8px; font-size: 15px; color: #e6edf0; }
     .live { font-size: 13px; color: #b8c4cc; }
     .scroll { overflow-x: auto; }
     a { color: #38d6ff; }
@@ -51,6 +52,10 @@
       <button type="submit">Save</button>
     </form>
     <p class="small" id="p-note">Emails about other passengers on your bookings are skipped, so their seats don't replace yours. Saving scans again.</p>
+
+    <h2>Lounge memberships</h2>
+    <form class="row" id="mem"></form>
+    <p class="small">The Lounges screen on the glasses tags the lounges these get you into (matched by lounge name, so check at the door). Your ticket's own airline lounges are tagged too.</p>
 
     <h2>Add a flight by hand</h2>
     <form class="row" id="add">
@@ -92,6 +97,17 @@
         const body = $("trips");
         body.replaceChildren();
         if (!d.trips.length) { const tr = document.createElement("tr"); tr.append(cell("No upcoming flights found yet.")); tr.firstChild.colSpan = 7; body.append(tr); }
+        $("mem").replaceChildren();
+        for (const [k, label] of Object.entries(d.membershipNames || {})) {
+          const l = document.createElement("label"); l.className = "check";
+          const c = document.createElement("input"); c.type = "checkbox"; c.value = k; c.checked = (d.memberships || []).includes(k);
+          c.addEventListener("change", async () => {
+            const on = [...$("mem").querySelectorAll("input:checked")].map((x) => x.value);
+            try { await call("memberships", { memberships: on }); flash("Saved.", true); } catch (err) { flash(err.message); }
+          });
+          l.append(c, ` ${label}`);
+          $("mem").append(l);
+        }
         $("p-name").value = d.passenger || "";
         $("p-name").placeholder = d.traveller || "SMITH/JOHN";
         $("p-note").textContent = `Emails about other passengers on your bookings are skipped, so their seats don't replace yours.${d.traveller && !d.passenger ? ` Guessed from your emails: ${d.traveller}.` : ""} Saving scans again.`;

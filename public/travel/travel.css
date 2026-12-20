@@ -46,3 +46,17 @@
 .trip { min-height: 88px; padding: 12px 20px; display: flex; flex-direction: column; justify-content: center; gap: 2px; flex: none; }
 .trip b { font-size: 24px; }
 .trip span { font-size: 18px; color: var(--quiet); }
+
+.subtitle.clip { flex: 1; }
+.lounge { min-height: 88px; padding: 10px 20px; display: flex; flex-direction: column; justify-content: center; gap: 4px; flex: none; text-align: left; }
+.lounge .l-top { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.lounge b { font-size: 23px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.lounge .l-sub { font-size: 18px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.lounge.closed { opacity: 0.55; }
+.tag { flex: none; font-size: 16px; font-weight: 700; padding: 3px 10px; border-radius: 10px; background: #1a252b; color: var(--quiet); white-space: nowrap; }
+.tag.ok { background: #12301a; color: var(--ok); }
+.tag.no { background: #2a1616; color: #e59a9a; }
+.lmap { flex: 1 1 0; min-height: 0; border: 2px solid var(--line); border-radius: 22px; overflow: hidden; background: #000; }
+.lmap img { width: 100%; height: 100%; object-fit: cover; display: block; pointer-events: none; }
+.g-info { display: flex; align-items: center; gap: 12px; font-size: 19px; flex: none; }
+.g-text { margin: 0; font-size: 19px; line-height: 1.35; color: #d5dee3; flex: none; max-height: 78px; overflow: hidden; }

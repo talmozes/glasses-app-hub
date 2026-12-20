@@ -2,7 +2,7 @@
 // and a full-screen alert when something changes. Data comes from /api/travel (src/travel.js).
 (function () {
   const $ = (id) => document.getElementById(id);
-  const views = ["pair-view", "flight-view", "alert-view", "details-view", "trips-view"];
+  const views = ["pair-view", "flight-view", "alert-view", "details-view", "trips-view", "lounges-view", "lounge-view"];
   const REFRESH = 60_000;
   const BOARD_BEFORE = 40; // minutes before departure, when the email gives no boarding time
 
@@ -127,6 +127,8 @@
     show(id);
     if (id === "details-view") { renderDetails(); Glasses.focus($("d-back")); }
     if (id === "trips-view") { renderTrips(); Glasses.focusFirst(); }
+    if (id === "lounges-view") { renderLounges(); Glasses.focusFirst(); }
+    if (id === "lounge-view") { if (openLounge) renderLounge(openLounge); else history.back(); }
   });
   Glasses.onBack(() => {
     if ((current === "flight-view" && !picked) || current === "pair-view") return false; // the glasses close the app
@@ -193,6 +195,7 @@
     $("f-cells").hidden = true;
     $("f-pill").hidden = true;
     $("details-btn").hidden = true;
+    $("lounges-btn").hidden = true;
     $("rescan-btn").hidden = false;
     $("f-when").textContent = "Travel";
     status("f-status", text);
@@ -212,6 +215,7 @@
     $("f-body").hidden = false;
     $("f-cells").hidden = false;
     $("details-btn").hidden = false;
+    $("lounges-btn").hidden = !(t.from || (t.live && t.live.from && t.live.from.code));
     $("rescan-btn").hidden = true;
     const a = document.activeElement;
     if (current === "flight-view" && (!a || a === document.body || a.hidden || a.id === "rescan-btn" || !firstFocusDone)) { Glasses.focus($("details-btn")); firstFocusDone = true; }
@@ -345,6 +349,73 @@
   }
   $("t-rescan").addEventListener("click", () => rescan($("t-rescan")));
   $("rescan-btn").addEventListener("click", () => rescan($("rescan-btn")));
+
+  // ---------- 5. lounges ----------
+  // Location comes from the phone, asked for only from this pinch; it just sorts by walk time and puts
+  // you on the map. The terminal comes from the flight.
+  let lounges = null;     // last /lounges answer
+  let openLounge = null;
+  let here = null;
+  function locate() {
+    return new Promise((resolve) => {
+      if (!navigator.geolocation) return resolve(null);
+      navigator.geolocation.getCurrentPosition(
+        (p) => resolve({ lat: p.coords.latitude, lng: p.coords.longitude }),
+        () => resolve(null),
+        { enableHighAccuracy: true, timeout: 6000, maximumAge: 60000 });
+    });
+  }
+  async function loadLounges() {
+    const t = shown;
+    lounges = null;
+    $("l-list").replaceChildren();
+    $("l-title").textContent = "Lounges";
+    $("l-where").textContent = "";
+    status("l-status", "Finding lounges…");
+    here = await locate();
+    try {
+      const q = new URLSearchParams({ id: t.id });
+      if (here) q.set("near", `${here.lat.toFixed(5)},${here.lng.toFixed(5)}`);
+      lounges = await call(`lounges?${q}`);
+      if (current === "lounges-view") { renderLounges(); Glasses.focusFirst(); }
+    } catch (e) {
+      if (e.kind !== "pair") status("l-status", `${e.message}.`);
+    }
+  }
+  function renderLounges() {
+    if (!lounges) return;
+    const d = lounges;
+    $("l-title").textContent = d.terminal ? `Lounges · T${String(d.terminal).replace(/^T/i, "")}` : "Lounges";
+    $("l-where").textContent = d.city ? `${d.city} ${d.airport}` : d.airport;
+    const list = $("l-list");
+    list.replaceChildren();
+    status("l-status", d.lounges.length ? "" : `No lounges found${d.terminal ? ` in terminal ${d.terminal}` : ""} on Google.`);
+    for (const l of d.lounges) {
+      const b = el("button", `focusable lounge${l.open === false ? " closed" : ""}`);
+      const top = el("span", "l-top");
+      top.append(el("b", null, l.name), el("span", `tag ${l.entry.kind}`, l.entry.tag));
+      const sub = [l.terminal && !d.terminal ? `T${l.terminal}` : "", l.walk ? `~${l.walk} min walk` : "", l.hours].filter(Boolean).join(" · ");
+      b.append(top, el("span", "l-sub", sub || l.address));
+      b.addEventListener("click", () => { openLounge = l; go("lounge-view"); renderLounge(l); });
+      list.append(b);
+    }
+  }
+  function renderLounge(l) {
+    $("g-name").textContent = l.name;
+    $("g-walk").textContent = l.walk ? `~${l.walk} min · ${l.dist} m` : "";
+    const q = new URLSearchParams({ w: "544", h: "300", to: `${l.lat},${l.lng}` });
+    if (here && l.walk) q.set("from", `${here.lat},${here.lng}`);
+    else { q.set("center", `${l.lat},${l.lng}`); q.set("zoom", "18"); }
+    $("g-map").src = `/api/maps/map?${q}`;
+    $("g-entry").className = `tag ${l.entry.kind}`;
+    $("g-entry").textContent = l.entry.tag;
+    $("g-hours").textContent = l.hours || "";
+    $("g-text").textContent = [l.address, l.about].filter(Boolean).join(". ");
+    Glasses.focus($("g-back"));
+  }
+  $("lounges-btn").addEventListener("click", () => { go("lounges-view"); loadLounges(); });
+  $("g-back").addEventListener("click", () => history.back());
+  $("g-flight").addEventListener("click", () => history.go(-2));
 
   // Hub button only when opened from the hub; opened on its own, Back closes the app.
   if (Glasses.cameFromThisSite()) {

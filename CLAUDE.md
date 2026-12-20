@@ -137,8 +137,15 @@ screens here: `/parcool/` and `/bonapp/`, through `/api/parcool/*` and `/api/bon
   Personal tier (personal use, $5/month free). Only when a screen asks, from 2 days before departure; cached in KV
   (`travel:fa:<flight>:<date>`) 3 min near departure, else 30 min. Don't add polling that spends calls with no screen open.
 - Alerts (gate change, delay +15 min, cancelled, boarding now) are worked out on the glasses against localStorage.
+- Lounges (`GET /api/travel/lounges?id=&near=`, `src/lounges.js`): terminal from FlightAware (`terminal_origin`), else the
+  email; Places (New) Text Search with `MAPS_API_KEY`, kept to that terminal, cached in KV `travel:lounges:<IATA>:<T>` 7 days;
+  open/closed worked out per request from cached periods in the airport's time zone. Entry tags by lounge name: the
+  airline's own/alliance lounges (Business/First), Amex Platinum and Priority Pass brand lists (no API says who gets in:
+  anything else is "Check entry"). Memberships ticked on `/travel-setup/` (KV `travel:data.memberships`; default Priority
+  Pass + Amex Platinum, Tal has both). Google gives indoor turn-by-turn only in its own app: the glasses show a dark static
+  map (you + lounge), a straight-line walk estimate, the address and summary. Location asked only from the Lounges pinch.
 - Laptop page `/travel-setup/` (Access: paths `travel-setup`, `api/travel-setup`): fix seat/boarding, hide,
-  add by hand, test live status. Glasses pair with the same 10-digit code (cookie `travel_device`, path `/api/travel`).
+  add by hand, test live status, lounge memberships. Glasses pair with the same 10-digit code (cookie `travel_device`, path `/api/travel`).
 
 ## Food log
 `/food/` logs what Tal eats through `/api/food/*` (`src/food.js`). Snap a plate: it is read and logged at once
