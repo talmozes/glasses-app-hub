@@ -60,6 +60,12 @@
       <h1 class="title clip" id="r-title" dir="auto"></h1>
       <span class="quiet nowrap" id="r-meta"></span>
     </div>
+    <div class="serv-row" id="serv-row" hidden>
+      <span class="label serv-label">COOKING FOR</span>
+      <button class="focusable serv-btn" id="serv-minus" aria-label="Fewer">−</button>
+      <div class="serv-val"><span class="serv-num" id="serv-num"></span><span class="quiet serv-base" id="serv-base"></span></div>
+      <button class="focusable serv-btn" id="serv-plus" aria-label="More">+</button>
+    </div>
     <p class="label" id="r-count">INGREDIENTS</p>
     <div class="list ingredients" id="r-ings"></div>
     <button class="focusable cook-btn" id="cook-btn"><span class="big-name">Start cooking</span><span class="quiet" id="cook-sub"></span></button>
@@ -73,11 +79,14 @@
       <span class="quiet nowrap" id="c-count"></span>
     </div>
     <div class="dots" id="c-dots"></div>
+    <div class="timers" id="c-timers" hidden></div>
     <p class="step-head" id="c-head" dir="auto" hidden></p>
     <p class="step" id="c-step" dir="auto"></p>
+    <button class="focusable timer-btn" id="timer-btn" hidden><span class="timer-ico" aria-hidden="true"></span><span class="timer-name" id="timer-name"></span><span class="quiet nowrap" id="timer-sub"></span></button>
     <div class="steps-nav">
       <button class="focusable nav" id="prev-btn">‹ Back</button>
-      <button class="focusable nav" id="ings-btn">Ingredients</button>
+      <button class="focusable nav small" id="ings-btn">Ingredients</button>
+      <button class="focusable nav" id="ask-btn">Ask</button>
       <button class="focusable nav" id="next-btn">Next ›</button>
     </div>
   </main>
@@ -86,6 +95,23 @@
   <main class="screen" id="ings-view" hidden>
     <h1 class="title clip" id="i-title" dir="auto"></h1>
     <div class="list ingredients" id="i-ings"></div>
+  </main>
+
+  <!-- 6b. Ask about the step being cooked -->
+  <main class="screen" id="ask-view" hidden>
+    <div class="row spread">
+      <span class="dish" id="a-head">Ask</span>
+      <span class="dish nowrap" id="a-timer"></span>
+    </div>
+    <label class="ask-label" for="aq">Pinch and speak, or type</label>
+    <input class="input focusable" id="aq" type="search" placeholder="How much salt?" autocomplete="off" dir="auto">
+    <div class="answer" id="a-box" hidden>
+      <span class="label answer-label" id="a-label">ANSWER</span>
+      <p class="answer-text" id="a-text" dir="auto"></p>
+      <span class="quiet answer-foot">Knows the recipe, your servings and your food preferences</span>
+    </div>
+    <p class="message" id="ask-status" hidden></p>
+    <button class="focusable wide-btn" id="ask-back"></button>
   </main>
 
   <!-- 7. Read a menu: the camera -->
@@ -135,6 +161,21 @@
     </div>
   </main>
 
+  <!-- A timer that ends, or one picked from the strip: over whatever screen is open -->
+  <div class="overlay" id="t-overlay" hidden>
+    <div class="t-card" id="t-card">
+      <span class="t-bell" aria-hidden="true"></span>
+      <span class="t-title" id="t-title" dir="auto"></span>
+      <span class="t-sub" id="t-sub"></span>
+      <span class="t-more" id="t-more"></span>
+    </div>
+    <div class="t-actions">
+      <button class="focusable wide-btn" id="t-ok">OK</button>
+      <button class="focusable wide-btn" id="t-alt">+2 min</button>
+    </div>
+  </div>
+
+  <script src="./cook.js"></script>
   <script src="./app.js"></script>
 </body>
 </html>

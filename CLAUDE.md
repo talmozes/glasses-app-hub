@@ -103,6 +103,13 @@ screens here: `/parcool/` and `/bonapp/`, through `/api/parcool/*` and `/api/bon
   Parcool's `bay-presentation.ts` / `day-strip.ts` in `public/parcool/present.js`: keep them in step.
 - Bon App: shopping list (tick only, never delete) and recipes in cook mode. Method steps are split
   like Bon App's `public/js/recipeMethod.js`.
+- Cook mode (2026-12-20): servings stepper scales amounts on the glasses (`public/bonapp/cook.js`, from
+  each ingredient's `qty` + `unit`; non-numeric amounts stay as written; step text is not rescaled). A step
+  naming a time offers a timer; timers store an end time in localStorage (the glasses pause apps with the
+  display off, so no chime then: the alert waits for the display). Chime is Web Audio, woken on the Start pinch.
+  Screen Wake Lock is requested in cook views where allowed. "Ask" (`POST /api/bonapp/ask`) -> Bon App
+  `POST /api/recipes/:id/ask` (Claude, short answer, Tal's prefs; saves nothing). No hands-free voice: a web
+  app can't listen all the time, so swipe turns pages and Ask uses the composer.
 - Bon App "Read a menu": the glasses camera (`getUserMedia`, Developer Mode, max 720×1280; a still is a
   video frame drawn to a canvas, `ImageCapture.takePhoto` doesn't work) snaps up to 6 overlapping shots (the camera sees only part of a menu), asked for only
   from a pinch. `POST /api/bonapp/menu` → Bon App `POST /api/menu/read` (Claude vision + Tal's food

@@ -17,6 +17,7 @@
 //   POST /api/bonapp/tick              {id, checked}
 //   GET  /api/bonapp/recipes?q=        saved recipes (tonight's first is the screen's job)
 //   GET  /api/bonapp/recipe?id=        one recipe: ingredients and the method as steps
+//   POST /api/bonapp/ask               {id, question, step?, servings?} a quick question while cooking
 //   POST /api/bonapp/menu              {images: [base64 JPEG, up to 6]} a restaurant menu, every dish
 //                                      explained in English and sorted like / ask / skip for Tal
 //                                      (Bon App's POST /api/menu/read; nothing is saved)
@@ -289,7 +290,8 @@ async function bonapp(route, url, request, env, fetcher) {
     const r = await callApp(APPS.bonapp, env, fetcher, `/api/recipes/${id}`);
     return json({
       id: r.id, title: r.title, minutes: r.total_minutes ?? null, servings: r.servings ?? null,
-      ingredients: (r.ingredients || []).map((i) => ({ name: i.name, amount: amount(i) })),
+      // qty and unit too, so the glasses can scale amounts to the servings chosen (public/bonapp/cook.js).
+      ingredients: (r.ingredients || []).map((i) => ({ name: i.name, amount: amount(i), qty: i.quantity ?? null, unit: i.unit ?? null })),
       steps: cookSteps(r.method),
     });
   }
@@ -304,6 +306,21 @@ async function bonapp(route, url, request, env, fetcher) {
       body: JSON.stringify({ images }),
     });
     return json(slimMenu(r));
+  }
+  if (route === "ask" && request.method === "POST") {
+    if (request.headers.get("origin") !== url.origin) return json({ error: "forbidden" }, 403);
+    const b = await request.json().catch(() => ({}));
+    const id = Number(b.id);
+    const question = cut(b.question, 500);
+    if (!Number.isInteger(id) || id <= 0) return json({ error: "need id" }, 400);
+    if (!question) return json({ error: "Ask a question" }, 400);
+    const servings = Number(b.servings);
+    const r = await callApp(APPS.bonapp, env, fetcher, `/api/recipes/${id}/ask`, {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ question, step: cut(b.step, 1500), servings: Number.isInteger(servings) && servings > 0 ? servings : undefined }),
+    });
+    return json({ answer: cut(r.answer, 600) });
   }
   if (route === "photo" && request.method === "GET") return dishPhoto(url, fetcher);
   return json({ error: "not found" }, 404);

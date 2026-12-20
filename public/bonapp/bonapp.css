@@ -46,7 +46,7 @@
 .step { margin: 4px 0 0; font-size: 32px; font-weight: 700; line-height: 1.3; flex: 1 1 0; min-height: 0; overflow-y: auto; scrollbar-width: none; overflow-wrap: anywhere; }
 .step.long { font-size: 26px; }
 .step::-webkit-scrollbar { display: none; }
-.steps-nav { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 12px; flex: none; }
+.steps-nav { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; flex: none; }
 .nav { min-height: 88px; display: flex; align-items: center; justify-content: center; font-size: 22px; font-weight: 700; }
 
 /* Read a menu */
@@ -83,3 +83,40 @@
 .quiet-label { color: var(--quiet); }
 .disclaimer { margin: 0; font-size: 15px; color: var(--quiet); flex: none; }
 .blurry { margin: 0; font-size: 15px; color: #ffc85c; flex: none; }
+
+/* Cooking mode: servings, timers, ask (2026-12-20) */
+.serv-row { display: flex; align-items: center; gap: 14px; flex: none; }
+.serv-label { flex: 1; }
+.serv-btn { width: 88px; height: 72px; display: flex; align-items: center; justify-content: center; font-size: 32px; font-weight: 800; flex: none; }
+.serv-val { width: 150px; display: flex; flex-direction: column; align-items: center; }
+.serv-num { font-size: 34px; font-weight: 800; line-height: 1.1; }
+.serv-base { font-size: 15px; }
+.nav.small { font-size: 18px; }
+.timers { display: flex; gap: 10px; flex: none; }
+.chip-t { flex: 1 1 0; min-width: 0; height: 56px; padding: 0 18px; border-radius: 999px; background: var(--panel); border: 2px solid var(--line); display: flex; align-items: center; justify-content: space-between; gap: 10px; cursor: pointer; }
+.chip-t.soon { border-color: var(--warm); }
+.chip-t:focus { outline: none; border: 4px solid var(--accent); }
+.chip-t .t-label { font-size: 19px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.chip-t .t-left { font-size: 26px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.chip-t.soon .t-left, .chip-t.done .t-left { color: var(--warm); }
+.timer-btn { min-height: 88px; padding: 0 24px; display: flex; align-items: center; gap: 18px; flex: none; }
+.timer-ico, .t-bell { width: 34px; height: 34px; flex: none; background: var(--accent); -webkit-mask: var(--ico) center / contain no-repeat; mask: var(--ico) center / contain no-repeat; }
+.timer-ico { --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2.2' stroke-linecap='round'%3E%3Ccircle cx='12' cy='13' r='8'/%3E%3Cpath d='M12 9v4l2.5 2M9 2h6'/%3E%3C/svg%3E"); }
+.timer-name { font-size: 26px; font-weight: 800; flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ask-label { font-size: 15px; color: var(--quiet); margin-bottom: -10px; flex: none; }
+.answer { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; gap: 10px; padding: 18px 20px; border-radius: 20px; background: var(--panel); }
+.answer-label { color: #5cf09a; font-size: 15px; }
+.answer-text { margin: 0; font-size: 27px; font-weight: 700; line-height: 1.32; overflow-y: auto; scrollbar-width: none; min-height: 0; }
+.answer-text.long { font-size: 23px; }
+.answer-foot { margin-top: auto; font-size: 15px; }
+.overlay { position: fixed; inset: 0; z-index: 10; background: #000; padding: 26px 28px; display: flex; flex-direction: column; gap: 16px; }
+.t-card { flex: 1 1 0; border: 4px solid var(--warm); border-radius: 28px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 8px; text-align: center; padding: 0 20px; }
+.t-bell { width: 64px; height: 64px; background: var(--warm); --ico: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24' fill='none' stroke='black' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 8a6 6 0 0 1 12 0c0 7 3 9 3 9H3s3-2 3-9M10.3 21a1.9 1.9 0 0 0 3.4 0'/%3E%3C/svg%3E"); }
+.t-title { font-size: 44px; font-weight: 800; color: var(--warm); line-height: 1.1; }
+.t-sub { font-size: 22px; color: var(--quiet); }
+.t-more { font-size: 19px; color: var(--quiet); }
+.t-actions { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; flex: none; }
+.t-actions .wide-btn { height: 88px; }
+.overlay.paused .t-card { border-color: var(--line); }
+.overlay.paused .t-title { color: var(--ink); }
+.overlay.paused .t-bell { background: var(--quiet); }
