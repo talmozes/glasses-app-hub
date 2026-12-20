@@ -45,7 +45,8 @@ through `/api/whatsapp/*` (`src/whatsapp.js`) → the bridge's `/api/glasses` ro
 holds `WA_BRIDGE_TOKEN` (= the bridge's `GLASSES_TOKEN`) and fails closed without it.
 - The glasses can't use Cloudflare Access: its sign-in is on another domain and the glasses
   web app bounces back instead of going there. Never put an Access (or any off-site) login in
-  front of a glasses app. Instead the glasses pair once: Access protects only the laptop page
+  front of a glasses app (only laptop pages like `/pair/` and `*-setup/` go in Access: an app path such as
+  `food` in Access opens on the Mac, which is signed in, but does nothing on the glasses). Instead the glasses pair once: Access protects only the laptop page
   `/pair/` (+ `/api/pair/`; old `/whatsapp-pair/` redirects there and `/api/whatsapp-pair/` is an
   alias, keep both in Access too), which shows a 10-digit code; typed or spoken on the
   glasses, it gets a signed HttpOnly device cookie (180 days, keyed by `WA_BRIDGE_TOKEN`).
