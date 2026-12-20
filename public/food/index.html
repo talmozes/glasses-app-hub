@@ -1,0 +1,155 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <title>Food log</title>
+  <link rel="manifest" href="/food/manifest.json">
+  <link rel="icon" type="image/png" sizes="96x96" href="/icons/food-96.png">
+  <link rel="stylesheet" href="/kit/glasses.css">
+  <link rel="stylesheet" href="./food.css">
+  <script src="/kit/nav.js"></script>
+</head>
+<body>
+  <!-- 1. Left today -->
+  <main class="screen" id="today-view">
+    <div class="row spread baseline">
+      <h1 class="title">Left today</h1>
+      <span class="quiet nowrap" id="t-date"></span>
+    </div>
+    <div class="big-left"><span class="big-num" id="t-kcal">…</span><span class="quiet" id="t-kcal-of"></span></div>
+    <div class="bar big"><span id="t-kcal-bar"></span></div>
+    <div class="macros" id="t-macros"></div>
+    <p class="heads-up" id="t-heads" hidden></p>
+    <p class="message small" id="t-status" hidden></p>
+    <div class="actions three">
+      <button class="focusable act primary" id="snap-btn" data-autofocus>Snap a plate</button>
+      <button class="focusable act" id="quick-btn">Add</button>
+      <button class="focusable act" id="day-btn">Day</button>
+    </div>
+  </main>
+
+  <!-- 2. Camera: a plate, or its leftovers -->
+  <main class="screen" id="cam-view" hidden>
+    <div class="row spread baseline">
+      <h1 class="title" id="cam-title">Look at your plate</h1>
+      <span class="quiet nowrap" id="cam-count">one pinch is enough</span>
+    </div>
+    <div class="frame">
+      <video id="cam-video" muted playsinline tabindex="-1"></video>
+      <p class="frame-tip" id="cam-tip">It is read and logged straight away. A fork or hand in view helps with size.</p>
+    </div>
+    <p class="message small" id="cam-status" hidden></p>
+    <div class="actions">
+      <button class="focusable act primary" id="shot-btn">Pinch to snap</button>
+      <button class="focusable act" id="two-btn">Snap 2 angles</button>
+    </div>
+  </main>
+
+  <!-- 3. A meal: logged, fix portions -->
+  <main class="screen" id="meal-view" hidden>
+    <div class="row spread baseline">
+      <h1 class="title clip" id="m-title">Reading your plate…</h1>
+      <span class="quiet nowrap" id="m-range"></span>
+    </div>
+    <div class="macro-line" id="m-macros"></div>
+    <p class="after" id="m-after" hidden></p>
+    <p class="after good" id="m-left" hidden></p>
+    <div class="list" id="m-items"></div>
+    <p class="message" id="m-status" hidden></p>
+    <div class="actions three" id="m-actions">
+      <button class="focusable act" id="details-btn">Details</button>
+      <button class="focusable act" id="vit-btn">Vitamins</button>
+      <button class="focusable act" id="left-btn">Leftovers</button>
+    </div>
+    <div class="hint small-hint"><span>Left / right: less / more</span><span>Pinch: remove</span></div>
+  </main>
+
+  <!-- 4. Add details by voice -->
+  <main class="screen" id="details-view" hidden>
+    <div class="row spread baseline">
+      <h1 class="title">Add details</h1>
+      <span class="quiet">optional</span>
+    </div>
+    <label class="quiet help" for="d-note">Say what you cooked with and for how many people. Oil, butter, dressing and sugar count most.</label>
+    <input class="input focusable" id="d-note" type="text" placeholder="Pinch, then speak" autocomplete="off" data-autofocus>
+    <div class="chips">
+      <button class="focusable chip-btn" id="d-oil">Cooked in oil</button>
+      <button class="focusable chip-btn" id="d-dressing">Dressing / sauce</button>
+      <button class="focusable chip-btn" id="d-recipe">From a Bon App recipe</button>
+      <button class="focusable chip-btn warn" id="d-delete">Delete this meal</button>
+    </div>
+    <p class="message small" id="d-status" hidden></p>
+    <button class="focusable act primary wide" id="d-update">Update the meal</button>
+  </main>
+
+  <!-- 5. Which Bon App recipe, and for how many -->
+  <main class="screen" id="recipe-view" hidden>
+    <div class="row spread baseline">
+      <h1 class="title">Which Bon App recipe?</h1>
+    </div>
+    <input class="input focusable slim" id="r-q" type="search" placeholder="Find a recipe…" autocomplete="off">
+    <div class="list" id="r-list"></div>
+    <p class="quiet small-label" id="r-people-label">Cooked for how many people?</p>
+    <div class="people" id="r-people"></div>
+    <div class="summary" id="r-summary" hidden></div>
+    <p class="message small" id="r-status" hidden></p>
+    <button class="focusable act primary wide" id="r-use" disabled>Use this</button>
+  </main>
+
+  <!-- 6. Vitamins and minerals -->
+  <main class="screen" id="vit-view" hidden>
+    <div class="row spread baseline">
+      <h1 class="title">Vitamins and minerals</h1>
+      <span class="quiet nowrap">% of daily</span>
+    </div>
+    <div class="chips tabs" id="v-tabs">
+      <button class="focusable chip-btn" data-scope="meal">This meal</button>
+      <button class="focusable chip-btn" data-scope="day">Today</button>
+      <button class="focusable chip-btn" data-scope="week">Week</button>
+    </div>
+    <div class="nutrients" id="v-rows"></div>
+    <p class="low" id="v-low" hidden></p>
+    <p class="quiet source" id="v-source"></p>
+  </main>
+
+  <!-- 7. The day by meal -->
+  <main class="screen" id="day-view" hidden>
+    <div class="row spread baseline">
+      <h1 class="title" id="y-title">Today</h1>
+      <span class="quiet nowrap" id="y-sum"></span>
+    </div>
+    <div class="equation" id="y-eq"></div>
+    <div class="list" id="y-list"></div>
+    <p class="message" id="y-status" hidden></p>
+    <div class="actions">
+      <button class="focusable act" id="y-prev">‹ Day before</button>
+      <button class="focusable act" id="y-next">Next day ›</button>
+    </div>
+  </main>
+
+  <!-- 8. Quick add -->
+  <main class="screen" id="quick-view" hidden>
+    <div class="row spread baseline">
+      <h1 class="title">Quick add</h1>
+      <span class="quiet nowrap">no photo needed</span>
+    </div>
+    <div class="chips tabs" id="q-tabs">
+      <button class="focusable chip-btn" data-tab="usual">Usual</button>
+      <button class="focusable chip-btn" data-tab="recent">Recent</button>
+      <button class="focusable chip-btn" data-tab="recipes">Recipes</button>
+      <button class="focusable chip-btn" data-tab="say">Say it</button>
+    </div>
+    <div class="list" id="q-list"></div>
+    <div class="say" id="q-say" hidden>
+      <label class="quiet help" for="q-note">Say what you ate, with amounts if you know them.</label>
+      <input class="input focusable" id="q-note" type="text" placeholder="Pinch, then speak" autocomplete="off">
+      <button class="focusable act primary wide" id="q-add">Add it</button>
+    </div>
+    <p class="message small" id="q-status" hidden></p>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

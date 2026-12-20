@@ -139,6 +139,22 @@ screens here: `/parcool/` and `/bonapp/`, through `/api/parcool/*` and `/api/bon
 - Laptop page `/travel-setup/` (Access: paths `travel-setup`, `api/travel-setup`): fix seat/boarding, hide,
   add by hand, test live status. Glasses pair with the same 10-digit code (cookie `travel_device`, path `/api/travel`).
 
+## Food log
+`/food/` logs what Tal eats through `/api/food/*` (`src/food.js`). Snap a plate: it is read and logged at once
+(Tal: the default is photo only, e.g. a glance in a restaurant); details are optional: voice note, the Bon App
+recipe he cooked + how many people it fed, leftovers snap, left/right portion fixes, quick add without a photo.
+- Bon App does the reading (`POST /api/plate/read`, modes plate | details | leftovers; Claude vision with his
+  vegetarian profile) and holds the daily targets (`GET /api/plate/goals` from his fitness goal; empty ones are
+  worked out like Bon App's "Calculate from stats", `lib/fitnessTargets.js`) and recipe nutrition per serving.
+  Both routes are in Bon App's `lib/glassesAccess.js`. Nothing is saved on the Bon App side, photos never stored.
+- Claude names foods + grams + an estimate; USDA FoodData Central (Worker secret `USDA_API_KEY`, free key)
+  replaces the estimate per food only when plausible (0.5-2x the estimate's kcal/g). Without the key everything
+  works on estimates. USDA lookups cached in KV 90 days (`food:usda:<query>`).
+- Log in KV `PLACES`, `food:day:<YYYY-MM-DD>` (the glasses' local date), nutrients stored per gram per food so
+  portion fixes scale. Targets cached 15 min (`food:goals`).
+- A recipe replaces the biggest food on the plate: macros from Bon App x (servings / people), fibre and
+  vitamins from the photo's reading scaled to the recipe's calories (Bon App has none per recipe).
+
 ## Hub menu
 `/` lists the apps one per line, scrolling up/down. Order and hidden apps are set on the laptop page
 `/hub-setup/` (Access: paths `hub-setup`, `api/hub-setup`), stored in KV `PLACES` key `hub:layout`
