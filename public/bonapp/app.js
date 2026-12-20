@@ -4,7 +4,7 @@
 // (src/ownapps.js).
 (function () {
   const $ = (id) => document.getElementById(id);
-  const views = ["pair-view", "home-view", "shop-view", "recipes-view", "recipe-view", "cook-view", "ings-view", "cam-view", "menu-view", "dish-view"];
+  const views = ["pair-view", "home-view", "shop-view", "recipes-view", "recipe-view", "cook-view", "ings-view", "ask-view", "cam-view", "menu-view", "dish-view"];
 
   let current = "home-view";
   let home = null;        // {tonight: [{id,title,slot}], left}
@@ -12,6 +12,7 @@
   let recipes = null;     // saved recipes for the current search
   let recipe = null;      // the open recipe
   let step = 0;
+  let servings = null;    // how many the open recipe is being cooked for (null: as written)
   let shopTimer = null;
 
   // ---------- helpers ----------
@@ -48,8 +49,10 @@
   // The glasses' Back button is browser Back, so every nested view gets a history entry.
   function show(id) {
     current = id;
-    for (const v of views) $(v).hidden = v !== id;
+    for (const v of views) $(v).hidden = v !== id || overlayOpen();
     clearInterval(shopTimer);
+    if (COOK_VIEWS.has(id)) keepAwake(); else letSleep();
+    if (id === "cook-view" || id === "ask-view") renderTimers();
     if (id !== "cam-view") stopCamera();
     if (id === "shop-view") shopTimer = setInterval(() => loadShopping(true), 30_000);
   }
@@ -59,18 +62,21 @@
   }
   window.addEventListener("popstate", (e) => {
     const id = (e.state && e.state.view) || "home-view";
-    if ((id === "recipe-view" || id === "cook-view" || id === "ings-view") && !recipe) { history.replaceState({ view: "home-view" }, ""); show("home-view"); loadHome(); Glasses.focusFirst(); return; }
+    if (overlayOpen()) closeOverlay(false);
+    if ((id === "recipe-view" || COOK_VIEWS.has(id)) && !recipe) { history.replaceState({ view: "home-view" }, ""); show("home-view"); loadHome(); Glasses.focusFirst(); return; }
     show(id);
     if (id === "home-view") { loadHome(); Glasses.focus($("shop-btn")); }
     if (id === "shop-view") { renderShopping(); Glasses.focusFirst(); }
     if (id === "recipes-view") { renderRecipes(); focusFirstIn("recipes-list") || Glasses.focus($("rq")); }
     if (id === "recipe-view") Glasses.focus($("cook-btn"));
     if (id === "cook-view") { renderStep(); Glasses.focus($("next-btn")); }
+    if (id === "ask-view") Glasses.focus($("aq"));
     if (id === "cam-view") startCamera();
     if (id === "menu-view") { if (!menu && !reading) { history.replaceState({ view: "home-view" }, ""); show("home-view"); Glasses.focus($("menu-btn")); return; } focusMenu(); }
     if (id === "dish-view" && !dish) { history.back(); }
   });
   Glasses.onBack(() => {
+    if (overlayOpen()) { closeOverlay(true); return true; }
     if (current === "home-view" || current === "pair-view") return false; // the glasses close the app
     history.back();
     return true;
@@ -254,6 +260,7 @@
   // ---------- 4. one recipe ----------
   async function openRecipe(id) {
     go("recipe-view");
+    if (!recipe || recipe.id !== id) servings = null;
     recipe = null;
     $("r-title").textContent = "";
     $("r-meta").textContent = "";
@@ -278,7 +285,7 @@
       const row = el("div", "focusable ing");
       row.tabIndex = 0;
       const n = el("span", "", i.name); n.dir = "auto";
-      row.append(n, el("span", "amt", i.amount || ""));
+      row.append(n, el("span", "amt", Cook.scaledAmount(i, factor())));
       list.append(row);
     }
     if (!recipe.ingredients.length) list.append(el("p", "message", "No ingredients listed."));
@@ -286,12 +293,35 @@
 
   function renderRecipe() {
     $("r-title").textContent = recipe.title;
-    $("r-meta").textContent = [minutes(recipe.minutes), recipe.servings ? `serves ${recipe.servings}` : ""].filter(Boolean).join(" · ");
-    $("r-count").textContent = `INGREDIENTS · ${recipe.ingredients.length}`;
-    fillIngredients($("r-ings"));
+    $("r-meta").textContent = minutes(recipe.minutes);
+    if (recipe.servings > 0 && !servings) servings = recipe.servings;
+    $("serv-row").hidden = !(recipe.servings > 0);
+    renderServings();
     $("cook-btn").hidden = !recipe.steps.length;
     $("cook-sub").textContent = `${recipe.steps.length} step${recipe.steps.length === 1 ? "" : "s"}, one at a time`;
   }
+  // ---------- 4b. servings: every amount scales to how many it is cooked for ----------
+  const factor = () => (recipe && recipe.servings > 0 && servings ? servings / recipe.servings : 1);
+  function renderServings() {
+    const f = factor();
+    $("serv-num").textContent = servings || "";
+    $("serv-base").textContent = recipe.servings > 0 ? `recipe serves ${recipe.servings}` : "";
+    const how = f === 2 ? "DOUBLED" : f === 0.5 ? "HALVED" : f !== 1 ? `FOR ${servings}` : "";
+    $("r-count").textContent = `INGREDIENTS · ${recipe.ingredients.length}${how ? ` · ${how}` : ""}`;
+    $("serv-minus").disabled = servings <= 1;
+    $("serv-plus").disabled = servings >= 24;
+    fillIngredients($("r-ings"));
+  }
+  function changeServings(by) {
+    if (!recipe || !(recipe.servings > 0)) return;
+    servings = Math.min(24, Math.max(1, (servings || recipe.servings) + by));
+    renderServings();
+    const btn = $(by > 0 ? "serv-plus" : "serv-minus");
+    Glasses.focus(btn.disabled ? $(by > 0 ? "serv-minus" : "serv-plus") : btn);
+  }
+  $("serv-minus").addEventListener("click", () => changeServings(-1));
+  $("serv-plus").addEventListener("click", () => changeServings(1));
+
   $("cook-btn").addEventListener("click", () => { step = 0; go("cook-view"); renderStep(); Glasses.focus($("next-btn")); });
 
   // ---------- 5. cook mode ----------
@@ -299,7 +329,7 @@
     if (!recipe) return;
     const steps = recipe.steps;
     const s = steps[step];
-    $("c-dish").textContent = recipe.title;
+    $("c-dish").textContent = factor() !== 1 ? `${recipe.title} · for ${servings}` : recipe.title;
     $("c-count").textContent = `Step ${step + 1} of ${steps.length}`;
     const dots = $("c-dots");
     dots.textContent = "";
@@ -311,6 +341,8 @@
     $("c-step").scrollTop = 0;
     $("prev-btn").disabled = step === 0;
     $("next-btn").textContent = step === steps.length - 1 ? "Done ✓" : "Next ›";
+    renderTimerOffer();
+    renderTimers();
   }
   function move(by) {
     if (!recipe) return;
@@ -330,7 +362,8 @@
   });
   // In cook mode a swipe left or right turns the page, whatever button has focus.
   document.addEventListener("keydown", (e) => {
-    if (current !== "cook-view") return;
+    if (current !== "cook-view" || overlayOpen()) return;
+    if (document.activeElement && document.activeElement.dataset.timer) return; // left/right between timer chips
     if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
       e.preventDefault();
       e.stopImmediatePropagation();
@@ -339,6 +372,247 @@
     }
   }, true);
 
+
+  // ---------- 5b. timers ----------
+  // A step that names a time ("simmer for 10 minutes") offers a timer. Timers keep true time (an end
+  // time, not a countdown), so they stay right when the glasses pause the app with the display off;
+  // the alert waits for the display to come back. They live in localStorage so a reload keeps them.
+  const TIMERS_KEY = "bonapp.timers.v1";
+  let timers = load();
+  let audio = null;
+  let shown = null;      // the timer on the overlay
+  let chimes = 0;
+  function load() {
+    try { const t = JSON.parse(localStorage.getItem(TIMERS_KEY) || "[]"); return Array.isArray(t) ? t : []; } catch { return []; }
+  }
+  function save() {
+    try { localStorage.setItem(TIMERS_KEY, JSON.stringify(timers)); } catch { /* private mode: timers still run */ }
+  }
+  const left = (t) => Math.max(0, (t.endsAt - Date.now()) / 1000);
+  const running = (t) => !t.done;
+  const onStep = (t) => recipe && t.recipeId === recipe.id && t.step === step;
+
+  // The first time in this step that has no timer running yet.
+  function offerFor() {
+    if (!recipe || !recipe.steps[step]) return null;
+    const times = Cook.stepTimes(recipe.steps[step].text);
+    for (let i = 0; i < times.length; i++) if (!timers.some((t) => onStep(t) && t.idx === i)) return { ...times[i], idx: i };
+    return null;
+  }
+  function renderTimerOffer() {
+    const o = offerFor();
+    $("timer-btn").hidden = !o;
+    if (!o) return;
+    $("timer-name").textContent = `Start ${Cook.spoken(o.seconds)} timer`;
+    $("timer-sub").textContent = o.label ? `“${o.label.toLowerCase()}”` : "";
+  }
+  $("timer-btn").addEventListener("click", () => {
+    const o = offerFor();
+    if (!o) return;
+    wakeAudio();
+    timers.push({
+      id: `${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+      recipeId: recipe.id, title: recipe.title, step, idx: o.idx,
+      label: o.label || `Step ${step + 1}`, total: o.seconds, endsAt: Date.now() + o.seconds * 1000, done: false,
+    });
+    save();
+    renderTimerOffer();
+    renderTimers();
+    Glasses.focus($("timer-btn").hidden ? $("next-btn") : $("timer-btn"));
+  });
+
+  // The strip on the cook screen: the two timers ending soonest (done ones first).
+  function stripTimers() {
+    return timers.slice().sort((a, b) => (b.done - a.done) || a.endsAt - b.endsAt).slice(0, 2);
+  }
+  function chipText(t) {
+    return t.done ? "Done" : Cook.clock(left(t));
+  }
+  function renderTimers() {
+    const box = $("c-timers");
+    const list = stripTimers();
+    box.hidden = !list.length;
+    const ids = list.map((t) => t.id).join(",");
+    if (box.dataset.ids !== ids) {
+      const focused = document.activeElement && document.activeElement.dataset.timer;
+      box.dataset.ids = ids;
+      box.textContent = "";
+      for (const t of list) {
+        const chip = el("button", "focusable chip-t");
+        chip.dataset.timer = t.id;
+        const name = el("span", "t-label", t.label); name.dir = "auto";
+        chip.append(name, el("span", "t-left"));
+        chip.addEventListener("click", () => openOverlay(t.id));
+        box.append(chip);
+      }
+      if (focused) {
+        const again = box.querySelector(`[data-timer="${focused}"]`);
+        Glasses.focus(again || $("next-btn"));
+      }
+    }
+    for (const chip of box.children) {
+      const t = timers.find((x) => x.id === chip.dataset.timer);
+      if (!t) continue;
+      chip.querySelector(".t-left").textContent = chipText(t);
+      chip.classList.toggle("soon", !t.done && left(t) <= 60);
+      chip.classList.toggle("done", t.done);
+    }
+    const first = timers.filter(running).sort((a, b) => a.endsAt - b.endsAt)[0];
+    $("a-timer").textContent = first ? `${first.label} ${Cook.clock(left(first))}` : "";
+  }
+
+  function tick() {
+    let changed = false;
+    for (const t of timers) if (!t.done && t.endsAt <= Date.now()) { t.done = true; changed = true; }
+    if (changed) save();
+    if (current === "cook-view" || current === "ask-view") renderTimers();
+    if (overlayOpen()) renderOverlay();
+    const due = timers.find((t) => t.done);
+    if (due && (!overlayOpen() || !shown || !timers.find((t) => t.id === shown)?.done)) openOverlay(due.id);
+  }
+  setInterval(tick, 1000);
+
+  // ---------- the overlay: a timer that ended, or one picked from the strip ----------
+  function overlayOpen() { return !$("t-overlay").hidden; }
+  function openOverlay(id) {
+    const wasOpen = overlayOpen();
+    shown = id;
+    $("t-overlay").hidden = false;
+    $(current).hidden = true; // keep focus moves inside the overlay
+    const t = timers.find((x) => x.id === id);
+    if (t && t.done) { chimes = 0; chime(); }
+    renderOverlay();
+    if (!wasOpen || !document.activeElement || !$("t-overlay").contains(document.activeElement)) Glasses.focus($("t-ok"));
+  }
+  function renderOverlay() {
+    const t = timers.find((x) => x.id === shown);
+    if (!t) { closeOverlay(false); return; }
+    $("t-overlay").classList.toggle("paused", !t.done);
+    $("t-title").textContent = t.done ? `${t.label} timer done` : `${t.label} · ${Cook.clock(left(t))}`;
+    const where = recipe && recipe.id === t.recipeId ? `step ${t.step + 1}` : t.title;
+    $("t-sub").textContent = `${Cook.spoken(t.total)} timer, from ${where}`;
+    const next = timers.filter((x) => x.id !== t.id && running(x)).sort((a, b) => a.endsAt - b.endsAt)[0];
+    $("t-more").textContent = next ? `${next.label}: ${Cook.clock(left(next))} left` : "";
+    $("t-ok").textContent = t.done ? "OK" : "Keep";
+    $("t-alt").textContent = t.done ? "+2 min" : "Stop";
+    const late = Math.floor((Date.now() - t.endsAt) / 1000);
+    if (t.done && chimes < 6 && late > 0 && late % 8 === 0) chime();
+  }
+  // OK (or Back) on a finished timer clears it; on a running one it only closes the overlay.
+  function closeOverlay(acknowledge) {
+    const t = timers.find((x) => x.id === shown);
+    if (acknowledge && t && t.done) { timers = timers.filter((x) => x !== t); save(); }
+    shown = null;
+    $("t-overlay").hidden = true;
+    $(current).hidden = false;
+    if (current === "cook-view") { renderTimerOffer(); renderTimers(); }
+    const next = timers.find((x) => x.done);
+    if (next) { openOverlay(next.id); return; }
+    if (current === "cook-view") Glasses.focus($("next-btn"));
+    else Glasses.focusFirst();
+  }
+  $("t-ok").addEventListener("click", () => closeOverlay(true));
+  $("t-alt").addEventListener("click", () => {
+    const t = timers.find((x) => x.id === shown);
+    if (!t) return;
+    if (t.done) { // +2 min
+      t.done = false; t.total += 120; t.endsAt = Date.now() + 120_000;
+    } else {      // Stop
+      timers = timers.filter((x) => x !== t);
+    }
+    save();
+    shown = null;
+    closeOverlay(false);
+  });
+
+  // A short chime from the glasses' speakers. Sound needs a pinch first, so it is woken on Start.
+  function wakeAudio() {
+    try {
+      audio = audio || new (window.AudioContext || window.webkitAudioContext)();
+      if (audio.state === "suspended") audio.resume();
+    } catch { audio = null; }
+  }
+  function chime() {
+    if (!audio) return;
+    chimes++;
+    try {
+      if (audio.state === "suspended") audio.resume();
+      const now = audio.currentTime;
+      for (let i = 0; i < 3; i++) {
+        const o = audio.createOscillator(), g = audio.createGain();
+        o.frequency.value = i === 2 ? 1175 : 880;
+        g.gain.setValueAtTime(0.0001, now + i * 0.28);
+        g.gain.exponentialRampToValueAtTime(0.4, now + i * 0.28 + 0.02);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + i * 0.28 + 0.24);
+        o.connect(g).connect(audio.destination);
+        o.start(now + i * 0.28);
+        o.stop(now + i * 0.28 + 0.26);
+      }
+    } catch { /* no sound: the screen still shows it */ }
+  }
+
+  // Keep the display on while cooking, where the glasses allow it (Screen Wake Lock).
+  const COOK_VIEWS = new Set(["cook-view", "ings-view", "ask-view"]);
+  let wake = null;
+  async function keepAwake() {
+    if (wake || !navigator.wakeLock) return;
+    try {
+      wake = await navigator.wakeLock.request("screen");
+      wake.addEventListener("release", () => { wake = null; });
+    } catch { wake = null; }
+  }
+  function letSleep() {
+    if (wake) { wake.release().catch(() => {}); wake = null; }
+  }
+  document.addEventListener("visibilitychange", () => {
+    if (document.visibilityState !== "visible") return;
+    tick();
+    if (COOK_VIEWS.has(current)) keepAwake();
+  });
+
+  // ---------- 5c. ask about the step ----------
+  let asked = { key: "", q: "", a: "" };
+  let asking = false;
+  $("ask-btn").addEventListener("click", () => {
+    const key = `${recipe.id}:${step}`;
+    if (asked.key !== key) { asked = { key, q: "", a: "" }; $("aq").value = ""; }
+    $("a-head").textContent = `Ask · step ${step + 1}`;
+    $("ask-back").textContent = `Back to step ${step + 1}`;
+    showAnswer();
+    go("ask-view");
+    renderTimers();
+    Glasses.focus($("aq"));
+  });
+  function showAnswer() {
+    $("a-box").hidden = !asked.a;
+    $("a-text").textContent = asked.a;
+    $("a-text").classList.toggle("long", asked.a.length > 170);
+    if (asked.a) status("ask-status", "");
+  }
+  async function askNow() {
+    const q = $("aq").value.trim();
+    if (!q || !recipe || (asking && q === asked.q)) return;
+    asking = true;
+    asked.q = q; asked.a = "";
+    showAnswer();
+    status("ask-status", "Thinking…");
+    const key = asked.key;
+    try {
+      const r = await post("ask", { id: recipe.id, question: q, step: recipe.steps[step]?.text || "", servings: factor() !== 1 ? servings : undefined });
+      if (asked.key !== key || asked.q !== q) return;
+      asked.a = r.answer || "";
+      showAnswer();
+      if (!asked.a) status("ask-status", "No answer came back. Try asking another way.");
+      if (current === "ask-view") Glasses.focus($("ask-back"));
+    } catch (e) {
+      if (e.kind !== "pair") status("ask-status", `${e.message}. Try again.`);
+    } finally {
+      asking = false;
+    }
+  }
+  $("aq").addEventListener("change", askNow); // the glasses composer commits with change, not Enter
+  $("aq").addEventListener("keydown", (e) => { if (e.key === "Enter") { e.preventDefault(); askNow(); } });
+  $("ask-back").addEventListener("click", () => history.back());
 
   // ---------- 7-9. read a menu ----------
   // The glasses camera (getUserMedia, Developer Mode, up to 720×1280). Stills are a video frame drawn
