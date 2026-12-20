@@ -153,6 +153,10 @@ recipe he cooked + how many people it fed, leftovers snap, left/right portion fi
   works on estimates. USDA lookups cached in KV 90 days (`food:usda:<query>`).
 - Log in KV `PLACES`, `food:day:<YYYY-MM-DD>` (the glasses' local date), nutrients stored per gram per food so
   portion fixes scale. Targets cached 15 min (`food:goals`).
+- Branded foods go by brand ("Oreo cookies"; the USDA query is the generic food). Foods in pieces carry one piece's
+  weight (`pieceGrams`); pieces on a shared tray or in a packet are logged as ONE piece and the meal screen asks
+  "How many did you eat?" (Tal's first snap, a tray of Oreos, was logged whole). `portion` takes `count`; left/right
+  on a piece food steps one piece.
 - A recipe replaces the biggest food on the plate: macros from Bon App x (servings / people), fibre and
   vitamins from the photo's reading scaled to the recipe's calories (Bon App has none per recipe).
 

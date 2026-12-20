@@ -318,6 +318,7 @@
     const list = $("m-items");
     list.textContent = "";
     meal.items.forEach((it, i) => list.append(foodRow(it, i)));
+    renderAsk();
     $("m-actions").hidden = false;
     $("left-btn").hidden = !!meal.leftovers;
   }
@@ -335,7 +336,41 @@
     if (targets.fat_g && left.fat_g < 0) { p.append(" · fat "); p.append(el("b", "over", `over by ${-left.fat_g} g`)); }
     if (targets.protein_g && left.protein_g > 0) { p.append(" · protein still "); p.append(el("b", null, `${left.protein_g} g`)); p.append(" short"); }
   }
+  // Pieces on a shared tray or in a packet are logged as one until Tal says how many he ate.
+  function askIndex() {
+    return meal ? meal.items.findIndex((it) => it.ask) : -1;
+  }
+  function renderAsk() {
+    const i = askIndex();
+    $("m-ask").hidden = i < 0;
+    if (i < 0) return;
+    const it = meal.items[i];
+    $("m-after").hidden = true; // room for the question; it comes back once answered
+    const q = $("m-ask-q");
+    q.textContent = `How many ${it.name} did you eat? `;
+    q.append(el("span", null, `${it.pieces} in view, logged as 1 for now`));
+    const box = $("m-ask-n");
+    box.textContent = "";
+    const opts = [];
+    for (let n = 1; n <= Math.min(5, it.pieces - 1); n++) opts.push([n, String(n)]);
+    opts.push([it.pieces, `All ${it.pieces}`]);
+    for (const [n, label] of opts) {
+      const b = el("button", "focusable chip-btn", label);
+      b.addEventListener("click", () => setCount(i, n));
+      box.append(b);
+    }
+  }
+  async function setCount(index, count) {
+    const m = meal;
+    try {
+      setMeal(m.date, await post("portion", { date: m.date, id: m.id, index, count }));
+      if (!meal) { history.back(); return; }
+      renderMeal();
+      focusMeal();
+    } catch (e) { status("m-status", e.message); }
+  }
   const CONF = { sure: "sure", likely: "likely", guess: "guess: fix if more or less", estimate: "" };
+  const amountOf = (it) => (it.pieceGrams ? `${fraction(it.grams / it.pieceGrams)} × ${g1(it.pieceGrams)} g` : `${fmt(it.grams)} g`);
   function foodRow(it, i) {
     const b = el("button", "focusable food");
     b.dataset.index = i;
@@ -343,7 +378,7 @@
     txt.append(el("span", "name", it.name));
     const src = it.source === "recipe" ? "from your Bon App recipe" : CONF[it.confidence] || it.confidence;
     txt.append(el("span", `conf ${it.source === "recipe" ? "sure" : it.confidence}`, src));
-    b.append(el("span", "arrow", "‹"), txt, el("span", "g", `${fmt(it.grams)} g`), el("span", "k", `${fmt(it.kcal)} kcal`), el("span", "arrow", "›"));
+    b.append(el("span", "arrow", "‹"), txt, el("span", "g", amountOf(it)), el("span", "k", `${fmt(it.kcal)} kcal`), el("span", "arrow", "›"));
     b.addEventListener("click", () => {
       if (armed === i) { setPortion(i, 0); return; }
       disarm();
@@ -363,8 +398,9 @@
   }
   function focusMeal() {
     if (!meal) return;
+    const ask = !$("m-ask").hidden && $("m-ask-n").querySelector(".chip-btn");
     const first = $("m-items").querySelector(".food");
-    Glasses.focus(first || $("details-btn"));
+    Glasses.focus(ask || first || $("details-btn"));
   }
   // Left / right on a food: 10% less or more (at least 5 g). The new amount is shown at once and
   // saved when the arrows stop for a moment.
@@ -379,12 +415,13 @@
     disarm();
     const i = Number(row.dataset.index);
     const it = meal.items[i];
-    const step = Math.max(5, Math.round((it.grams * 0.1) / 5) * 5);
-    const grams = Math.max(5, it.grams + (e.key === "ArrowRight" ? step : -step));
+    const step = it.pieceGrams || Math.max(5, Math.round((it.grams * 0.1) / 5) * 5);
+    const grams = Math.max(it.pieceGrams ? it.pieceGrams / 2 : 5, it.grams + (e.key === "ArrowRight" ? step : -step));
     const per = it.grams ? it.kcal / it.grams : 0;
     it.grams = grams;
     it.kcal = per * grams;
-    row.querySelector(".g").textContent = `${fmt(grams)} g`;
+    row.querySelector(".g").textContent = amountOf(it);
+    if (it.ask) { it.ask = false; $("m-ask").hidden = true; }
     row.querySelector(".k").textContent = `${fmt(it.kcal)} kcal`;
     pending.set(i, grams);
     clearTimeout(portionTimer);
