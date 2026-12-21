@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <title>Plants</title>
+  <link rel="manifest" href="/plants/manifest.json">
+  <link rel="icon" type="image/png" sizes="96x96" href="/icons/plants-96.png">
+  <link rel="stylesheet" href="/kit/glasses.css">
+  <link rel="stylesheet" href="./plants.css">
+  <script src="/kit/nav.js"></script>
+</head>
+<body>
+  <!-- 1. Look and pinch -->
+  <main class="screen" id="cam-view">
+    <h1 class="title">Look at a plant</h1>
+    <div class="frame">
+      <video id="cam-video" muted playsinline tabindex="-1"></video>
+      <p class="frame-tip" id="cam-tip" aria-live="polite">Get close to a leaf or a flower</p>
+    </div>
+    <button class="focusable act" id="snap-btn" data-autofocus>What is it?</button>
+  </main>
+
+  <!-- 2. The name and one fun fact. The top stays empty (see-through) so the plant is still in view. -->
+  <main class="screen" id="plant-view" hidden>
+    <div class="answer">
+      <h1 class="plant-name" id="p-name"></h1>
+      <p class="latin"><i id="p-latin"></i> · <span id="p-score"></span></p>
+      <p class="fact" id="p-fact" aria-live="polite"></p>
+    </div>
+    <button class="focusable act" id="again-btn">Another plant</button>
+    <p class="source" id="p-source"></p>
+  </main>
+
+  <!-- 3. Not sure: the two best guesses -->
+  <main class="screen" id="unsure-view" hidden>
+    <h1 class="title unsure" id="u-title"></h1>
+    <p class="quiet help">Pinch one for its fun fact, or get closer and snap again.</p>
+    <div class="guesses" id="u-list"></div>
+    <button class="focusable act" id="closer-btn">Snap closer</button>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>

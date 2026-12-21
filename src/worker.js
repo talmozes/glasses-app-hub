@@ -13,6 +13,7 @@
 //   /api/travel/*                 Travel copilot: flights from Gmail + FlightAware, lounges (src/travel.js, src/lounges.js; paired devices only)
 //   /api/travel-setup/*           laptop page for the found flights (src/travel.js; Access only)
 //   /api/food/*                   Food log: plate photos read by Bon App, nutrients, daily targets (src/food.js)
+//   /api/plants/*                 Plant recognizer: Pl@ntNet names it, Claude picks a fun fact (src/plants.js)
 //   GET /api/version              id of the deploy, so open glasses apps can reload after one
 //   GET /api/apps                 app list for the hub, in Tal's order (src/hub.js)
 //   /api/hub-setup/*              laptop page that orders and hides hub apps (src/hub.js; Access only)
@@ -31,6 +32,7 @@ import { handleMail, handleMailSetup } from "./mail.js";
 import { handleOwnApp } from "./ownapps.js";
 import { handleTravel, handleTravelSetup } from "./travel.js";
 import { handleFood } from "./food.js";
+import { handlePlants } from "./plants.js";
 import { withSiteLock } from "./sitelock.js";
 import { handleApps, handleHubSetup } from "./hub.js";
 
@@ -197,6 +199,9 @@ async function route(request, env, ctx) {
     }
     if (url.pathname.startsWith("/api/food/")) {
       return handleFood(request, env, url.pathname.slice("/api/food/".length));
+    }
+    if (url.pathname.startsWith("/api/plants/")) {
+      return handlePlants(request, env, url.pathname.slice("/api/plants/".length));
     }
     if (url.pathname.startsWith("/api/maps-setup/")) {
       return handleMapsSetup(request, env, url.pathname.slice("/api/maps-setup/".length));

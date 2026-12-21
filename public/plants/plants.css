@@ -1,0 +1,21 @@
+.act { min-height: 88px; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 700; flex: none; }
+.frame { flex: 1 1 0; min-height: 0; position: relative; border: 3px dashed var(--accent); border-radius: 22px; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
+.frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.55; pointer-events: none; }
+.frame-tip { position: relative; margin: 0 24px 16px; padding: 8px 14px; border-radius: 12px; background: rgba(0,0,0,.7); text-align: center; font-size: 21px; line-height: 1.4; color: var(--quiet); }
+.frame-tip.warn { color: #ffc85c; }
+
+.answer { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; }
+.plant-name { margin: 0; font-size: 50px; line-height: 1.08; font-weight: 800; color: #5cf09a; overflow-wrap: anywhere; }
+.plant-name.long { font-size: 38px; }
+.latin { margin: 0; font-size: 20px; color: var(--quiet); }
+.fact { margin: 0; font-size: 30px; line-height: 1.32; font-weight: 600; }
+.fact.long { font-size: 25px; }
+.fact.waiting { color: var(--quiet); font-weight: 400; }
+.source { margin: 0; font-size: 15px; color: var(--quiet); }
+
+.unsure { font-size: 34px; font-weight: 800; color: #ffc85c; }
+.help { margin: 0; font-size: 21px; line-height: 1.4; }
+.guesses { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
+.guess { min-height: 92px; padding: 8px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.guess .name { font-size: 28px; font-weight: 700; line-height: 1.15; min-width: 0; overflow-wrap: anywhere; }
+.guess .match { font-size: 20px; color: var(--quiet); white-space: nowrap; }
