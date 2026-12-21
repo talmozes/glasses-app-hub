@@ -71,7 +71,7 @@
 .instr { font-size: 24px; font-weight: 600; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
 .then { margin: 0; font-size: 19px; color: var(--quiet); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .then:empty { display: none; }
-.me { position: absolute; left: 300px; top: 300px; width: 0; height: 0; margin: -18px 0 0 -14px; border-left: 14px solid transparent; border-right: 14px solid transparent; border-bottom: 34px solid var(--go); transform-origin: 14px 22px; filter: drop-shadow(0 0 3px #000); }
+.me { position: absolute; left: 300px; top: 300px; width: 0; height: 0; margin: -26px 0 0 -20px; border-left: 20px solid transparent; border-right: 20px solid transparent; border-bottom: 48px solid var(--go); transform-origin: 20px 30px; transition: transform 0.5s ease-out; filter: drop-shadow(0 0 3px #000); }
 .me.no-heading { width: 26px; height: 26px; border: 4px solid #000; border-radius: 50%; background: var(--go); margin: -17px 0 0 -17px; }
 .g-foot { position: absolute; left: 16px; right: 16px; bottom: 16px; display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 0 0 0 18px; border-radius: 22px; background: rgba(0, 0, 0, 0.88); border: 2px solid #1f2b30; }
 .eta { font-size: 22px; }

@@ -199,6 +199,11 @@ export function staticMapUrl(env, params) {
   url.searchParams.set("scale", params.get("scale") === "2" ? "2" : "1");
   url.searchParams.set("format", "png");
   for (const s of DARK_STYLE) url.searchParams.append("style", s);
+  // `done`: the part of the route already walked, drawn dim under the rest.
+  const done = params.get("done") || "";
+  if (done && /^[\x3f-\x7e]+$/.test(done)) {
+    url.searchParams.append("path", `color:0x4a5a60ff|weight:6|enc:${done}`);
+  }
   const path = params.get("path") || "";
   if (path && /^[\x3f-\x7e]+$/.test(path)) {
     url.searchParams.append("path", `color:0x38d6ffff|weight:7|enc:${path}`);
