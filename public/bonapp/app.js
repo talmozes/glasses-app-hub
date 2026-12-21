@@ -646,6 +646,7 @@
       v.addEventListener("loadedmetadata", size, { once: true });
       size();
       status("cam-status", "");
+      watchSize();
     } catch (e) {
       camProblem(e && e.name === "NotAllowedError"
         ? "Camera not allowed. Allow it for metappss.com in the Meta AI app, then try again."
@@ -664,7 +665,7 @@
     $("snap-btn").textContent = n ? "Snap another" : "Pinch to snap";
     $("read-btn").hidden = !n;
     $("read-btn").textContent = `Read ${n} shot${n === 1 ? "" : "s"}`;
-    $("cam-tip").textContent = n >= MAX_PAGES ? "That's the most. Pinch Read." : n ? "Snap the next part of the menu (overlap is fine), or Read." : "Snap each part of the menu. Overlap is fine: each dish is listed once.";
+    $("cam-tip").textContent = n >= MAX_PAGES ? "That's the most. Pinch Read." : n ? "Snap the next part of the menu (overlap is fine), or Read." : "Get close: one part of the menu, a few lines filling the frame. Snap each part; overlap is fine.";
     $("cam-tip").classList.toggle("ok", !!n);
   }
   // How sharp a frame is: variance of a simple edge filter on a small grey copy. Text that is in
@@ -686,6 +687,68 @@
     }
     return n ? sum2 / n - (sum / n) ** 2 : 0;
   }
+  // How big the menu text is in the frame: the spacing between lines of text, in camera pixels.
+  // Rows of a text block repeat at the line spacing, so the first strong repeat of the row-by-row
+  // edge profile (autocorrelation) in the busiest ninth of the frame gives it. A whole A4 menu in
+  // the 720×1280 camera has lines ~20 px apart (letters ~8 px), too small to read; close-ups of a
+  // section, ~40 px, read well. Returns 0 when it finds no text.
+  function textPitch(v) {
+    const w = 360, h = Math.max(3, Math.round((v.videoHeight / v.videoWidth) * 360));
+    const c = document.createElement("canvas");
+    c.width = w; c.height = h;
+    const g = c.getContext("2d", { willReadFrequently: true });
+    g.drawImage(v, 0, 0, w, h);
+    const d = g.getImageData(0, 0, w, h).data;
+    const grey = new Float32Array(w * h);
+    for (let i = 0; i < w * h; i++) grey[i] = d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
+    let best = null, bestE = -1;
+    for (let ty = 0; ty < 3; ty++) for (let tx = 0; tx < 3; tx++) {
+      const y0 = Math.floor(ty * h / 3), y1 = Math.floor((ty + 1) * h / 3);
+      const x0 = Math.floor(tx * w / 3), x1 = Math.floor((tx + 1) * w / 3);
+      const prof = new Float32Array(y1 - y0);
+      let e = 0;
+      for (let y = y0; y < y1; y++) {
+        let row = 0;
+        for (let x = x0; x < x1 - 1; x++) { const gx = Math.abs(grey[y * w + x + 1] - grey[y * w + x]); if (gx >= 12) row += gx; }
+        prof[y - y0] = row; e += row;
+      }
+      if (e > bestE) { bestE = e; best = prof; }
+    }
+    const n = best.length;
+    if (bestE < n * 40) return 0; // hardly any edges: no text in view
+    let mean = 0; for (const x of best) mean += x; mean /= n;
+    const p = best.map((x) => x - mean);
+    const ac = (l) => { let s = 0; for (let i = 0; i + l < n; i++) s += p[i] * p[i + l]; return s; };
+    const a0 = ac(0) || 1;
+    let prev = ac(2) / a0, cur = ac(3) / a0;
+    for (let l = 3; l < n / 2; l++) {
+      const next = ac(l + 1) / a0;
+      if (cur >= prev && cur >= next && cur > 0.25) return l * v.videoWidth / w;
+      prev = cur; cur = next;
+    }
+    return 0;
+  }
+  const PITCH_SMALL = 26, PITCH_OK = 34; // camera pixels between lines of text
+  function sizeVerdict(px) { return !px ? "" : px < PITCH_SMALL ? "far" : px < PITCH_OK ? "closer" : "good"; }
+  let sizeTimer = null;
+  // While the camera is open, say twice a second whether the text is big enough, because the small
+  // live view makes a whole menu look readable when the camera's pixels can't resolve it.
+  function watchSize() {
+    clearInterval(sizeTimer);
+    sizeTimer = setInterval(() => {
+      const v = $("cam-video");
+      if (current !== "cam-view" || !stream || !v.videoWidth) { clearInterval(sizeTimer); sizeTimer = null; return; }
+      if (snapping) return;
+      showSize(sizeVerdict(textPitch(v)));
+    }, 500);
+  }
+  function showSize(verdict) {
+    const b = $("cam-text");
+    b.hidden = !verdict;
+    b.className = `cam-text ${verdict}`;
+    b.textContent = verdict === "far" ? "Text too small: move closer" : verdict === "closer" ? "A little closer" : verdict === "good" ? "Text size good" : "";
+  }
+
   function frameJpeg(v) {
     const scale = Math.min(1, 2048 / Math.max(v.videoWidth, v.videoHeight));
     const c = document.createElement("canvas");
@@ -711,8 +774,11 @@
     }
     snapping = false;
     if (current !== "cam-view" || !best) return;
+    const verdict = sizeVerdict(textPitch(v));
     pages.push(best);
     renderCam();
+    if (verdict === "far") status("cam-status", "That shot's text is too small to read well. Move closer so a few lines fill the frame, and snap again.");
+    else status("cam-status", "");
     Glasses.focus(pages.length >= MAX_PAGES ? $("read-btn") : $("snap-btn"));
   }
   $("snap-btn").addEventListener("click", snap);
