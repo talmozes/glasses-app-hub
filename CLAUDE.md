@@ -116,7 +116,7 @@ screens here: `/parcool/` and `/bonapp/`, through `/api/parcool/*` and `/api/bon
   preferences; no photo saved) in two steps: transcribe only lines read with certainty, then sort those
   lines as text, each dish tied to its line, so no dish can be made up (one-step reading invented dishes
   on Tal's first real menu). Allergies and dislikes are re-checked in code. Only like / ask dishes are
-  shown (Tal: "only what to eat"); skip is just counted. A snap keeps the sharpest of 5 frames. Dish photos come from Wikipedia (`GET /api/bonapp/photo?q=`, proxied and cached) and are
+  shown (Tal: "only what to eat"); skip is just counted. A snap keeps the sharpest of 5 frames. The camera view says live whether the text is big enough (`textPitch`: line spacing in camera pixels, under 26 = too far; a whole menu in one shot is ~20 and unreadable, a close-up section ~40). Dish photos come from Wikipedia (`GET /api/bonapp/photo?q=`, proxied and cached) and are
   labelled as a typical look, not the restaurant's. Every result screen says to check allergies with staff.
   Google's Custom Search API is closed to new customers (shuts 1 Jan 2027): don't use it for photos.
 - Both apps have other users: changes there must be additive, and Parcool deploys by hand from Tal's Mac.
