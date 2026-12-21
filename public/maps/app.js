@@ -102,6 +102,14 @@
     return pts;
   }
 
+  // [{lat, lng}] -> Google encoded polyline
+  function encode(pts) {
+    let out = "", pl = 0, pg = 0;
+    const e = (v) => { v = v < 0 ? ~(v << 1) : v << 1; let r = ""; while (v >= 0x20) { r += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return r + String.fromCharCode(v + 63); };
+    for (const p of pts) { const a = Math.round(p.lat * 1e5), b = Math.round(p.lng * 1e5); out += e(a - pl) + e(b - pg); pl = a; pg = b; }
+    return out;
+  }
+
   function minutes(s) {
     const m = Math.max(1, Math.round(s / 60));
     return m < 60 ? `${m} min` : `${Math.floor(m / 60)} h ${m % 60} min`;
@@ -234,7 +242,7 @@
     let h = null;
     if (typeof e.webkitCompassHeading === "number") { h = e.webkitCompassHeading; compassSource = "compass"; }
     else if (e.absolute && typeof e.alpha === "number") { h = (360 - e.alpha) % 360; compassSource = "absolute orientation"; }
-    if (h != null) { compass = h; if (guide) renderArrowHeading(); }
+    if (h != null) compass = h;
     if (current === "loc-view") renderLoc();
   }
   function startCompass() {
@@ -657,6 +665,10 @@
       rerouting: false,
       reroutedAt: 0,
       spoken: new Set(),
+      seg: 0,          // index into pts of the route segment you're on (only moves forward, mostly)
+      along: 0,        // metres along the route to where you are
+      cum: null,       // cumulative metres at each point of pts
+      ahead: null,     // bearing to a point a little further along the route
       dim: $("guide-view").classList.contains("dim"),   // a reroute keeps the display dark
     };
   }
@@ -909,11 +921,14 @@
       // 640×640 at scale 2 and one zoom level out: a 1280 px image with the same detail as zoom 17
       // (16 driving) at 1:1, big enough to turn without showing its corners.
       const zoom = (mode === "drive" ? 16 : 17) - 1;
-      $("g-map").src = `/api/maps/map?w=640&h=640&scale=2&center=${ll(here)}&zoom=${zoom}&path=${encodeURIComponent(g.route.polyline)}&to=${ll(place)}`;
+      const snap = g.snap || null;
+      const donePts = snap ? g.pts.slice(0, g.seg + 1).concat([snap]) : [];
+      const aheadPts = snap ? [snap].concat(g.pts.slice(g.seg + 1)) : g.pts;
+      const doneQ = donePts.length > 1 ? `&done=${encodeURIComponent(encode(donePts))}` : "";
+      $("g-map").src = `/api/maps/map?w=640&h=640&scale=2&center=${ll(here)}&zoom=${zoom}&path=${encodeURIComponent(encode(aheadPts))}${doneQ}&to=${ll(place)}`;
       // The map is centred on where you were when it was drawn; keep the marker on you.
     }
     placeMe(here);
-    renderArrowHeading();
   }
   // Pixel offset of `here` from the map's centre at the map's zoom (Web Mercator).
   // You stay at (300, 390), arrow up; the map moves and turns under you so the way you're going
@@ -928,47 +943,77 @@
     const y = (p) => { const s = Math.sin(rad(p.lat)); return (0.5 - Math.log((1 + s) / (1 - s)) / (4 * Math.PI)) * scale; };
     const mx = 640 + Math.max(-600, Math.min(600, x(here) - x(lm.pos)));
     const my = 640 + Math.max(-600, Math.min(600, y(here) - y(lm.pos)));
+    trackRoute(here);
+    // Walking: north stays up so street names stay readable; the arrow on you turns instead.
+    // Bike and drive: the map turns so the way ahead is up, only when it changes by 25° or more.
     const want = travelHeading(here);
-    if (want != null) {
-      let d = ((want - shownAngle) % 360 + 540) % 360 - 180;
-      shownAngle += d;
+    if (mode === "walk" || mode === "transit") shownAngle = 0;
+    else if (want != null) {
+      const d = ((want - shownAngle) % 360 + 540) % 360 - 180;
+      if (Math.abs(d) >= 25 || headingSource !== lastSource) shownAngle += d;
     }
-    lastTurn = { text: headingSource ? `${Math.round(((shownAngle % 360) + 360) % 360)}° (${headingSource})` : "north (no direction yet)", at: Date.now() };
+    lastSource = headingSource;
+    lastTurn = { text: `map ${Math.round(((shownAngle % 360) + 360) % 360)}°, way ahead ${want == null ? "unknown" : Math.round(want) + "°"} (${headingSource || "none"})`, at: Date.now() };
     const rot = $("g-rot");
     rot.style.transformOrigin = `${mx}px ${my}px`;
     rot.style.transform = `translate(${300 - mx}px, ${390 - my}px) rotate(${-shownAngle}deg)`;
+    renderArrowHeading(want);
   }
-  // On the route: the direction of the stretch of road you're on (steady, turns as the road turns).
-  // Off it: your course from GPS or from successive fixes.
   let headingSource = "";
+  let lastSource = "";
   let lastTurn = null;    // shown on the Location check screen
-  function routeBearing(here) {
+
+  // Where you are along the route. Looks only a little behind and ahead of the last segment,
+  // so a noisy fix can't snap you onto a far part of the route (or onto the way back).
+  function trackRoute(here) {
     const g = guide;
-    if (!g) return null;
-    let best = Infinity, bb = null;
-    for (const k of [g.i, g.i + 1]) {
-      const pts = g.steps[k] && g.steps[k].pts;
-      if (!pts) continue;
-      for (let j = 0; j + 1 < pts.length; j++) {
-        if (dist(pts[j], pts[j + 1]) < 1) continue;
-        const d = segDist(here, pts[j], pts[j + 1]);
-        if (d < best) { best = d; bb = bearing(pts[j], pts[j + 1]); }
-      }
+    if (!g || g.pts.length < 2) return;
+    if (!g.cum) { g.cum = [0]; for (let j = 1; j < g.pts.length; j++) g.cum.push(g.cum[j - 1] + dist(g.pts[j - 1], g.pts[j])); }
+    let best = Infinity, bj = g.seg;
+    const lo = Math.max(0, g.seg - 3), hi = Math.min(g.pts.length - 1, g.seg + 60);
+    for (let j = lo; j < hi; j++) {
+      const d = segDist(here, g.pts[j], g.pts[j + 1]) + (j < g.seg ? 3 : 0);   // small preference for not going back
+      if (d < best) { best = d; bj = j; }
     }
-    return best <= Math.max(40, (here.acc || 0) * 1.5) ? bb : null;
+    const tooFar = best > Math.max(45, (here.acc || 0) * 1.5);
+    if (tooFar) { g.snap = null; g.ahead = null; return; }
+    g.seg = bj;
+    const a = g.pts[bj], b = g.pts[bj + 1];
+    const k = Math.cos(rad(a.lat));
+    const vx = (b.lng - a.lng) * k, vy = b.lat - a.lat, px = (here.lng - a.lng) * k, py = here.lat - a.lat;
+    const len = vx * vx + vy * vy;
+    const t = len ? Math.max(0, Math.min(1, (px * vx + py * vy) / len)) : 0;
+    g.snap = { lat: a.lat + t * (b.lat - a.lat), lng: a.lng + t * (b.lng - a.lng) };
+    g.along = g.cum[bj] + t * (g.cum[bj + 1] - g.cum[bj]);
+    // The way ahead: from you to the route point 30 m (bike 60, drive 120) further on. Looking
+    // ahead smooths out the many tiny segments a footpath polyline has.
+    const look = mode === "drive" ? 120 : mode === "bike" ? 60 : 30;
+    const target = g.along + look;
+    let j = bj + 1;
+    while (j < g.pts.length - 1 && g.cum[j] < target) j++;
+    const pa = g.pts[j - 1], pb = g.pts[j];
+    const seg = g.cum[j] - g.cum[j - 1];
+    const f = seg > 0 ? Math.max(0, Math.min(1, (target - g.cum[j - 1]) / seg)) : 1;
+    const tp = { lat: pa.lat + f * (pb.lat - pa.lat), lng: pa.lng + f * (pb.lng - pa.lng) };
+    g.ahead = dist(g.snap, tp) > 3 ? bearing(g.snap, tp) : g.ahead;
   }
   function travelHeading(here) {
-    const rb = routeBearing(here);
-    if (rb != null) { headingSource = "route"; return rb; }
+    const g = guide;
+    if (g && g.ahead != null) { headingSource = "route"; return g.ahead; }
     if (course != null) { headingSource = "movement"; return course; }
     headingSource = "";
     return null;
   }
-  function renderArrowHeading() {
+  // The arrow on you points the way to go: relative to the map, so straight up when the map turns.
+  let arrowAngle = 0;
+  function renderArrowHeading(want) {
     const me = $("g-me");
-    const known = course != null || (guide && guide.steps.length);
-    me.classList.toggle("no-heading", !known);
-    me.style.transform = "";
+    if (want === undefined) want = guide ? travelHeading(freshPos() || {}) : null;
+    me.classList.toggle("no-heading", want == null);
+    if (want == null) { me.style.transform = ""; return; }
+    const rel = want - shownAngle;
+    arrowAngle += ((rel - arrowAngle) % 360 + 540) % 360 - 180;
+    me.style.transform = `rotate(${Math.round(arrowAngle)}deg)`;
   }
 
   // ---------- display dark / off ----------
