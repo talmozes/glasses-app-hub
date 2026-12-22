@@ -1,2 +1,4 @@
 # Copy to .dev.vars for local development. Never commit .dev.vars.
 YT_API_KEY=your-youtube-data-api-key
+PLANTNET_API_KEY=your-plantnet-key
+ANTHROPIC_API_KEY=your-claude-api-key

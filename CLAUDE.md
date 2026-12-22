@@ -179,6 +179,14 @@ recipe he cooked + how many people it fed, leftovers snap, left/right portion fi
 - A recipe replaces the biggest food on the plate: macros from Bon App x (servings / people), fibre and
   vitamins from the photo's reading scaled to the recipe's calories (Bon App has none per recipe).
 
+## Plants
+`/plants/` (Maya's idea): look at a plant, pinch, get its name and one fun fact, 2-3 lines at most (`src/plants.js`).
+- Pl@ntNet (Worker secret `PLANTNET_API_KEY`, free, 500 a day) names it with a match score; below a clear match the
+  screen offers the two best guesses instead of picking one. 404 from Pl@ntNet = no plant in the photo.
+- Claude (Worker secret `ANTHROPIC_API_KEY`, official SDK) picks the fact from the plant's Wikipedia article only, so
+  it isn't made up; it never gets the photo. Kept in KV `plants:fact:<latin>` 90 days. No key or no article: name only.
+- The camera starts by itself only when it is already allowed; otherwise the first pinch asks. Photos are never stored.
+
 ## Hub menu
 `/` lists the apps one per line, scrolling up/down. Order and hidden apps are set on the laptop page
 `/hub-setup/` (Access: paths `hub-setup`, `api/hub-setup`), stored in KV `PLACES` key `hub:layout`
