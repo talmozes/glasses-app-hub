@@ -5,7 +5,7 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const views = ["cam-view", "plant-view", "unsure-view"];
-  const TIP = "One plant in the square, about 30 cm away";
+  const TIP = "Fill the square with one plant";
   const AIM = 0.6; // the aiming square: this much of the camera's short side, in the middle (plants.css shows the same)
   let current = "cam-view";
   let busy = false;
@@ -63,6 +63,9 @@
   // ---------- 1. camera ----------
   // The glasses camera (getUserMedia, Developer Mode). A still is a video frame drawn to a canvas
   // (ImageCapture.takePhoto doesn't work on the glasses).
+  // Meta's docs: plain video is 480×640; 720×1280 is the most and must be asked for. 15 frames a second
+  // instead of 30 leaves more of the link for each picture, so less compression blur.
+  const CAMERA = { facingMode: "environment", width: { ideal: 720 }, height: { ideal: 1280 }, frameRate: { ideal: 15 } };
   let stream = null;
   let starting = null;
 
@@ -86,11 +89,13 @@
       return false;
     }
     try {
-      const s = await navigator.mediaDevices.getUserMedia({ video: { facingMode: "environment", width: { ideal: 4096 } }, audio: false });
+      const s = await navigator.mediaDevices.getUserMedia({ video: CAMERA, audio: false });
       stream = s;
       if (current !== "cam-view" || document.visibilityState !== "visible") { stopCamera(); return false; }
       $("cam-video").srcObject = s;
       await $("cam-video").play().catch(() => {});
+      const got = s.getVideoTracks()[0].getSettings();
+      $("cam-size").textContent = got.width ? `camera ${got.width}×${got.height}` : "";
       return true;
     } catch (e) {
       tip(e && e.name === "NotAllowedError"
@@ -111,8 +116,8 @@
     else if (current === "cam-view") autoStart();
   });
 
-  function aim(v) {
-    const side = Math.round(Math.min(v.videoWidth, v.videoHeight) * AIM);
+  function aim(v, part = 1) {
+    const side = Math.round(Math.min(v.videoWidth, v.videoHeight) * AIM * part);
     return [Math.round((v.videoWidth - side) / 2), Math.round((v.videoHeight - side) / 2), side, side];
   }
   // How sharp the aiming square is: variance of a simple edge filter on a small grey copy.
@@ -132,13 +137,17 @@
     }
     return n ? sum2 / n - (sum / n) ** 2 : 0;
   }
-  function jpeg(v, [x, y, w, h], max) {
-    const scale = Math.min(1, max / Math.max(w, h));
+  // Drawn to `size` on the long side, also upwards: the square is only about 430 camera pixels, and small
+  // pictures are read worse (Pl@ntNet asks for 800 or more).
+  function jpeg(v, [x, y, w, h], size, quality) {
+    const scale = size / Math.max(w, h);
     const c = document.createElement("canvas");
     c.width = Math.round(w * scale);
     c.height = Math.round(h * scale);
-    c.getContext("2d").drawImage(v, x, y, w, h, 0, 0, c.width, c.height);
-    return c.toDataURL("image/jpeg", 0.9).split(",")[1];
+    const g = c.getContext("2d");
+    g.imageSmoothingQuality = "high";
+    g.drawImage(v, x, y, w, h, 0, 0, c.width, c.height);
+    return c.toDataURL("image/jpeg", quality).split(",")[1];
   }
   // A pinch moves the head a little: take 4 frames over about a third of a second, keep the sharpest.
   async function grab() {
@@ -148,7 +157,11 @@
       await new Promise((r) => setTimeout(r, i === 0 ? 120 : 90));
       if (!stream || !v.videoWidth) continue;
       const s = sharpness(v);
-      if (s > bestScore) { bestScore = s; best = { image: jpeg(v, aim(v), 1600), wide: jpeg(v, [0, 0, v.videoWidth, v.videoHeight], 1280) }; }
+      if (s > bestScore) { bestScore = s; best = {
+        image: jpeg(v, aim(v), 900, 0.92),
+        close: jpeg(v, aim(v, 0.5), 700, 0.9), // the middle of the square, for a plant further away
+        wide: jpeg(v, [0, 0, v.videoWidth, v.videoHeight], 900, 0.8),
+      }; }
     }
     return best;
   }
@@ -173,7 +186,7 @@
       if (mine !== turn) return;
       if (!res.plants.length) { 
         tip(res.problem === "blurry"
-          ? "Too blurry to tell. Move back to about 30 cm, hold still and pinch again."
+          ? "Too blurry to tell. Hold still, or move a little closer, and pinch again."
           : "No plant found in the square. Aim at one leaf or flower and pinch again.", true);
         return;
       }

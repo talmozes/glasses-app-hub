@@ -1,8 +1,8 @@
 // /api/plants/*: the plant recognizer on the glasses (metappss.com/plants), Maya's idea.
 //
 // Two calls, so the name shows while the fun fact is still being written:
-//   POST /api/plants/look  {image, wide?: base64 JPEG}   {sure, plants: [{latin, name, score | null, by}], problem?}
-//        image = what was in the aiming square, wide = the whole camera view. 1 plant when sure, else up to 2 guesses.
+//   POST /api/plants/look  {image, close?, wide?: base64 JPEG}   {sure, plants: [{latin, name, score | null, by}], problem?}
+//        image = what was in the aiming square, close = its middle half enlarged, wide = the whole view. 1 plant when sure, else up to 2 guesses.
 //        problem = "blurry" | "none" when there is nothing to name.
 //   GET  /api/plants/fact?latin=                 {fact}  one short sentence, or null when there is none
 //
@@ -81,10 +81,11 @@ const claude = (env, fetcher) => new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, 
 const FALLBACK = { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" };
 const textOf = (msg) => msg.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
 
-const LOOK_PROMPT = `You name plants for a pair of camera glasses. The first photo is the aiming square: name the plant at its centre and ignore any others around it. A second photo, if given, is the whole view, for context only.
+const LOOK_PROMPT = `You name plants for a pair of camera glasses. Name the plant at the centre of the aiming square and ignore any others around it. The other photos are of the same moment: the middle of the square enlarged, and the whole view for context.
+The camera is low resolution and enlarged photos look soft. That is normal: judge by leaf shape, how the leaves sit on the stem, growth habit, colour and setting, as you would for a plant seen from across a table.
 A plant recognition service was unsure; its guesses are listed with their scores. Use them as hints, but trust what you see.
 Answer with the most specific name the photo really supports. When close species can't be told apart, give the genus and its everyday name (for example "Mint", "Mentha") instead of picking a species.
-result: "sure" when you would bet on the name at the level you gave it, "guess" when you wouldn't, "blurry" when the plant is too out of focus or too close to tell, "none" when there is no plant at the centre.
+result: "sure" when you would bet on the name at the level you gave it, "guess" when you wouldn't, "blurry" only when you can't even tell what kind of plant it is, "none" when there is no plant at the centre.
 name: the everyday English name. latin: the scientific name without author. Leave both empty for "blurry" and "none".`;
 const LOOK_SCHEMA = {
   type: "object",
@@ -97,16 +98,16 @@ const LOOK_SCHEMA = {
   additionalProperties: false,
 };
 
-async function claudeLook(image, wide, guesses, env, fetcher) {
-  const photo = (data) => ({ type: "image", source: { type: "base64", media_type: "image/jpeg", data } });
+async function claudeLook({ image, close, wide }, guesses, env, fetcher) {
+  const photo = (label, data) => (data ? [{ type: "text", text: label }, { type: "image", source: { type: "base64", media_type: "image/jpeg", data } }] : []);
   const hints = guesses.length ? guesses.map((g) => `${g.latin} (${g.name}): ${Math.round(g.score * 100)}%`).join("\n") : "none";
   const msg = await claude(env, fetcher).beta.messages.create({
     model: MODEL,
     max_tokens: 4000,
-    output_config: { effort: "low", format: { type: "json_schema", schema: LOOK_SCHEMA } },
+    output_config: { effort: "medium", format: { type: "json_schema", schema: LOOK_SCHEMA } },
     ...FALLBACK,
     system: LOOK_PROMPT,
-    messages: [{ role: "user", content: [photo(image), ...(wide ? [photo(wide)] : []), { type: "text", text: `The service's guesses:\n${hints}` }] }],
+    messages: [{ role: "user", content: [...photo("The aiming square:", image), ...photo("The middle of the square, enlarged:", close), ...photo("The whole view:", wide), { type: "text", text: `The service's guesses:\n${hints}` }] }],
   });
   if (msg.stop_reason !== "end_turn") return null;
   const r = JSON.parse(textOf(msg));
@@ -116,16 +117,18 @@ async function claudeLook(image, wide, guesses, env, fetcher) {
   return { result: r.result, plant: { latin, name: capital(name || latin), score: null, by: "Claude" } };
 }
 
-async function look(image, wide, env, fetcher) {
-  const first = await plantNet(image, env, fetcher);
+async function look(photos, env, fetcher) {
+  const first = await plantNet(photos.image, env, fetcher);
   if (first.sure || !env.ANTHROPIC_API_KEY) return first;
   let second = null;
   try {
-    second = await claudeLook(image, wide, first.plants, env, fetcher);
+    second = await claudeLook(photos, first.plants, env, fetcher);
   } catch (e) {
     console.error("plants second look", e?.status || "", e?.message); // Pl@ntNet's guesses still stand
   }
   if (!second) return first;
+  // A blurry photo that still gave Pl@ntNet a fair guess: show the guess rather than nothing.
+  if (second.result === "blurry" && first.plants[0]?.score >= 0.15) return first;
   if (!second.plant) return { sure: false, plants: [], problem: second.result };
   if (second.result === "sure") return { sure: true, plants: [second.plant] };
   const others = first.plants.filter((p) => p.latin.toLowerCase() !== second.plant.latin.toLowerCase());
@@ -182,12 +185,12 @@ export async function handlePlants(request, env, route, deps = {}) {
   try {
     if (route === "look" && request.method === "POST") {
       if (!env.PLANTNET_API_KEY) return json({ error: "Pl@ntNet isn't connected yet (PLANTNET_API_KEY)" }, 503);
-      const { image, wide } = await request.json().catch(() => ({}));
-      for (const photo of wide === undefined ? [image] : [image, wide]) {
+      const { image, close, wide } = await request.json().catch(() => ({}));
+      for (const photo of [image, ...[close, wide].filter((p) => p !== undefined)]) {
         if (typeof photo !== "string" || !/^[A-Za-z0-9+/]+=*$/.test(photo)) return json({ error: "need image" }, 400);
         if (photo.length > MAX_PHOTO_CHARS) return json({ error: "The photo is too large" }, 400);
       }
-      return json(await look(image, wide, env, fetcher));
+      return json(await look({ image, close, wide }, env, fetcher));
     }
     if (route === "fact" && request.method === "GET") {
       const latin = (new URL(request.url).searchParams.get("latin") || "").trim();

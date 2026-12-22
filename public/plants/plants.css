@@ -3,6 +3,7 @@
    blown up by 1 / 0.6 so the square shows that same part and nothing else. */
 .frame { flex: 1 1 0; min-height: 0; aspect-ratio: 1; align-self: center; position: relative; border: 3px dashed var(--accent); border-radius: 22px; overflow: hidden; }
 .frame video { position: absolute; left: -33.333%; top: -33.333%; width: 166.667%; height: 166.667%; max-width: none; object-fit: cover; opacity: 0.7; pointer-events: none; }
+.cam-size { font-size: 15px; color: var(--quiet); }
 .frame-tip { margin: 0; min-height: 58px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 21px; line-height: 1.35; color: var(--quiet); flex: none; }
 .frame-tip.warn { color: #ffc85c; }
 
