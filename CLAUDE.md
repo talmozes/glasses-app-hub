@@ -181,10 +181,13 @@ recipe he cooked + how many people it fed, leftovers snap, left/right portion fi
 
 ## Plants
 `/plants/` (Maya's idea): look at a plant, pinch, get its name and one fun fact, 2-3 lines at most (`src/plants.js`).
-- Pl@ntNet (Worker secret `PLANTNET_API_KEY`, free, 500 a day) names it with a match score; below a clear match the
-  screen offers the two best guesses instead of picking one. 404 from Pl@ntNet = no plant in the photo.
+- Pl@ntNet (Worker secret `PLANTNET_API_KEY`, free, 500 a day) names it with a match score. 404 from Pl@ntNet = no plant in the photo.
+  Only the aiming square is read (middle 60% of the camera's short side), so one plant is picked out of several.
+- When that match is weak, Claude gets the square, the whole view and Pl@ntNet's guesses, and may answer with the
+  genus ("Mint") or "too blurry". Still unsure: two guesses. From Tal's first try (22 Dec 2026): mint at 5 cm gave
+  spearmint 7% / peppermint 6%, and mixed plants gave a random one. The tip says about 30 cm, not "close".
 - Claude (Worker secret `ANTHROPIC_API_KEY`, official SDK) picks the fact from the plant's Wikipedia article only, so
-  it isn't made up; it never gets the photo. Kept in KV `plants:fact:<latin>` 90 days. No key or no article: name only.
+  it isn't made up. Kept in KV `plants:fact:<latin>` 90 days. No key: no facts and no second look.
 - The camera starts by itself only when it is already allowed; otherwise the first pinch asks. Photos are never stored.
 
 ## Hub menu

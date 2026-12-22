@@ -1,10 +1,12 @@
 // Plants for the glasses (Maya's idea): look at a plant, pinch, and get its name and one fun fact.
-// Data: our own /api/plants (src/plants.js): Pl@ntNet names it, the fact comes from Wikipedia.
+// Data: our own /api/plants (src/plants.js): Pl@ntNet names it, Claude takes a second look when that
+// match is weak, and the fact comes from Wikipedia.
 // Photos are never stored.
 (function () {
   const $ = (id) => document.getElementById(id);
   const views = ["cam-view", "plant-view", "unsure-view"];
-  const TIP = "Get close to a leaf or a flower";
+  const TIP = "One plant in the square, about 30 cm away";
+  const AIM = 0.6; // the aiming square: this much of the camera's short side, in the middle (plants.css shows the same)
   let current = "cam-view";
   let busy = false;
   let turn = 0;    // goes up on every view change, so a late answer never lands on another screen
@@ -29,7 +31,7 @@
     e.textContent = text;
     return e;
   };
-  const match = (p) => `${Math.round(p.score * 100)}% match`;
+  const match = (p) => (p.score == null ? "best guess" : `${Math.round(p.score * 100)}% match`);
 
   // ---------- views and Back ----------
   // The glasses' Back button is browser Back, so every nested view gets a history entry.
@@ -109,13 +111,17 @@
     else if (current === "cam-view") autoStart();
   });
 
-  // How sharp a frame is: variance of a simple edge filter on a small grey copy.
+  function aim(v) {
+    const side = Math.round(Math.min(v.videoWidth, v.videoHeight) * AIM);
+    return [Math.round((v.videoWidth - side) / 2), Math.round((v.videoHeight - side) / 2), side, side];
+  }
+  // How sharp the aiming square is: variance of a simple edge filter on a small grey copy.
   function sharpness(v) {
-    const w = 240, h = Math.max(1, Math.round((v.videoHeight / v.videoWidth) * 240));
+    const w = 240, h = 240;
     const c = document.createElement("canvas");
     c.width = w; c.height = h;
     const g = c.getContext("2d", { willReadFrequently: true });
-    g.drawImage(v, 0, 0, w, h);
+    g.drawImage(v, ...aim(v), 0, 0, w, h);
     const d = g.getImageData(0, 0, w, h).data;
     let sum = 0, sum2 = 0, n = 0;
     const grey = (i) => d[i * 4] * 0.3 + d[i * 4 + 1] * 0.59 + d[i * 4 + 2] * 0.11;
@@ -126,12 +132,12 @@
     }
     return n ? sum2 / n - (sum / n) ** 2 : 0;
   }
-  function frameJpeg(v) {
-    const scale = Math.min(1, 1600 / Math.max(v.videoWidth, v.videoHeight));
+  function jpeg(v, [x, y, w, h], max) {
+    const scale = Math.min(1, max / Math.max(w, h));
     const c = document.createElement("canvas");
-    c.width = Math.round(v.videoWidth * scale);
-    c.height = Math.round(v.videoHeight * scale);
-    c.getContext("2d").drawImage(v, 0, 0, c.width, c.height);
+    c.width = Math.round(w * scale);
+    c.height = Math.round(h * scale);
+    c.getContext("2d").drawImage(v, x, y, w, h, 0, 0, c.width, c.height);
     return c.toDataURL("image/jpeg", 0.9).split(",")[1];
   }
   // A pinch moves the head a little: take 4 frames over about a third of a second, keep the sharpest.
@@ -142,7 +148,7 @@
       await new Promise((r) => setTimeout(r, i === 0 ? 120 : 90));
       if (!stream || !v.videoWidth) continue;
       const s = sharpness(v);
-      if (s > bestScore) { bestScore = s; best = frameJpeg(v); }
+      if (s > bestScore) { bestScore = s; best = { image: jpeg(v, aim(v), 1600), wide: jpeg(v, [0, 0, v.videoWidth, v.videoHeight], 1280) }; }
     }
     return best;
   }
@@ -159,13 +165,18 @@
       }
       const mine = turn;
       tip("Hold still…");
-      const image = await grab();
+      const photos = await grab();
       if (mine !== turn) return;
-      if (!image) { tip("The camera isn't ready yet. Pinch again.", true); return; }
+      if (!photos) { tip("The camera isn't ready yet. Pinch again.", true); return; }
       tip("Looking it up…");
-      const res = await call("look", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ image }) });
+      const res = await call("look", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(photos) });
       if (mine !== turn) return;
-      if (!res.plants.length) { tip("No plant found. Get closer to a leaf or a flower and pinch again.", true); return; }
+      if (!res.plants.length) { 
+        tip(res.problem === "blurry"
+          ? "Too blurry to tell. Move back to about 30 cm, hold still and pinch again."
+          : "No plant found in the square. Aim at one leaf or flower and pinch again.", true);
+        return;
+      }
       if (res.sure) { plant = res.plants[0]; go("plant-view"); }
       else { guesses = res.plants; go("unsure-view"); }
     } catch (e) {
@@ -188,14 +199,14 @@
     $("p-name").classList.toggle("long", p.name.length > 24);
     $("p-latin").textContent = p.latin;
     $("p-score").textContent = match(p);
-    $("p-source").textContent = p.fact ? "Name from Pl@ntNet, fact from Wikipedia" : "Name from Pl@ntNet";
+    $("p-source").textContent = `Name from ${p.by}${p.fact ? ", fact from Wikipedia" : ""}`;
     if (p.fact) { setFact(p.fact); return; }
     setFact("Finding a fun fact…", true);
     let fact = null;
     try { fact = (await call(`fact?latin=${encodeURIComponent(p.latin)}`)).fact; } catch { /* the name is enough */ }
     p.fact = fact;
     if (mine !== turn) return;
-    if (fact) { setFact(fact); $("p-source").textContent = "Name from Pl@ntNet, fact from Wikipedia"; }
+    if (fact) { setFact(fact); $("p-source").textContent = `Name from ${p.by}, fact from Wikipedia`; }
     else setFact("No fun fact for this one.", true);
   }
   $("again-btn").addEventListener("click", backToCamera);
