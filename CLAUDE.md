@@ -183,9 +183,12 @@ recipe he cooked + how many people it fed, leftovers snap, left/right portion fi
 `/plants/` (Maya's idea): look at a plant, pinch, get its name and one fun fact, 2-3 lines at most (`src/plants.js`).
 - Pl@ntNet (Worker secret `PLANTNET_API_KEY`, free, 500 a day) names it with a match score. 404 from Pl@ntNet = no plant in the photo.
   Only the aiming square is read (middle 60% of the camera's short side), so one plant is picked out of several.
-- When that match is weak, Claude gets the square, the whole view and Pl@ntNet's guesses, and may answer with the
+- When that match is weak, Claude gets the square, its middle enlarged, the whole view and Pl@ntNet's guesses, and may answer with the
   genus ("Mint") or "too blurry". Still unsure: two guesses. From Tal's first try (22 Dec 2026): mint at 5 cm gave
-  spearmint 7% / peppermint 6%, and mixed plants gave a random one. The tip says about 30 cm, not "close".
+  spearmint 7% / peppermint 6%, and mixed plants gave a random one. Second try: better, but only from ~5 cm.
+- Glasses camera (Meta's docs): `{video: true}` is 480×640 at 30 fps; ask for 720×1280 (the most) by width AND height,
+  and 15 fps, which leaves less compression blur. Stills are video frames. The square is then ~430 px, so it is
+  enlarged before sending. The size really given shows top right on the camera screen.
 - Claude (Worker secret `ANTHROPIC_API_KEY`, official SDK) picks the fact from the plant's Wikipedia article only, so
   it isn't made up. Kept in KV `plants:fact:<latin>` 90 days. No key: no facts and no second look.
 - The camera starts by itself only when it is already allowed; otherwise the first pinch asks. Photos are never stored.
