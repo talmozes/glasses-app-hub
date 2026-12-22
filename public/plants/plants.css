@@ -1,7 +1,9 @@
 .act { min-height: 88px; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 700; flex: none; }
-.frame { flex: 1 1 0; min-height: 0; position: relative; border: 3px dashed var(--accent); border-radius: 22px; display: flex; align-items: flex-end; justify-content: center; overflow: hidden; }
-.frame video { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: contain; opacity: 0.55; pointer-events: none; }
-.frame-tip { position: relative; margin: 0 24px 16px; padding: 8px 14px; border-radius: 12px; background: rgba(0,0,0,.7); text-align: center; font-size: 21px; line-height: 1.4; color: var(--quiet); }
+/* A square aiming window. app.js reads the middle AIM (0.6) of the camera's short side; the video is
+   blown up by 1 / 0.6 so the square shows that same part and nothing else. */
+.frame { flex: 1 1 0; min-height: 0; aspect-ratio: 1; align-self: center; position: relative; border: 3px dashed var(--accent); border-radius: 22px; overflow: hidden; }
+.frame video { position: absolute; left: -33.333%; top: -33.333%; width: 166.667%; height: 166.667%; max-width: none; object-fit: cover; opacity: 0.7; pointer-events: none; }
+.frame-tip { margin: 0; min-height: 58px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 21px; line-height: 1.35; color: var(--quiet); flex: none; }
 .frame-tip.warn { color: #ffc85c; }
 
 .answer { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; justify-content: flex-end; gap: 14px; }

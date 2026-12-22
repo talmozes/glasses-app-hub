@@ -15,10 +15,11 @@
   <!-- 1. Look and pinch -->
   <main class="screen" id="cam-view">
     <h1 class="title">Look at a plant</h1>
+    <!-- The square shows exactly the part of the camera view that is read. -->
     <div class="frame">
       <video id="cam-video" muted playsinline tabindex="-1"></video>
-      <p class="frame-tip" id="cam-tip" aria-live="polite">Get close to a leaf or a flower</p>
     </div>
+    <p class="frame-tip" id="cam-tip" aria-live="polite">One plant in the square, about 30 cm away</p>
     <button class="focusable act" id="snap-btn" data-autofocus>What is it?</button>
   </main>
 
@@ -36,9 +37,9 @@
   <!-- 3. Not sure: the two best guesses -->
   <main class="screen" id="unsure-view" hidden>
     <h1 class="title unsure" id="u-title"></h1>
-    <p class="quiet help">Pinch one for its fun fact, or get closer and snap again.</p>
+    <p class="quiet help">Pinch one for its fun fact, or snap one leaf from about 30 cm.</p>
     <div class="guesses" id="u-list"></div>
-    <button class="focusable act" id="closer-btn">Snap closer</button>
+    <button class="focusable act" id="closer-btn">Snap again</button>
   </main>
 
   <script src="./app.js"></script>
