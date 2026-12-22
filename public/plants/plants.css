@@ -16,9 +16,11 @@
 .fact.waiting { color: var(--quiet); font-weight: 400; }
 .source { margin: 0; font-size: 15px; color: var(--quiet); }
 
-.unsure { font-size: 34px; font-weight: 800; color: #ffc85c; }
+.pick { font-size: 34px; font-weight: 800; color: #5cf09a; }
+.pick.unsure { color: #ffc85c; }
 .help { margin: 0; font-size: 21px; line-height: 1.4; }
 .guesses { flex: 1 1 0; min-height: 0; display: flex; flex-direction: column; justify-content: center; gap: 14px; }
 .guess { min-height: 92px; padding: 8px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+.guesses:has(> :nth-child(3)) { gap: 10px; }
 .guess .name { font-size: 28px; font-weight: 700; line-height: 1.15; min-width: 0; overflow-wrap: anywhere; }
 .guess .match { font-size: 20px; color: var(--quiet); white-space: nowrap; }
