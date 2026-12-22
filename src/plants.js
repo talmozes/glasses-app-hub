@@ -1,23 +1,25 @@
 // /api/plants/*: the plant recognizer on the glasses (metappss.com/plants), Maya's idea.
 //
 // Two calls, so the name shows while the fun fact is still being written:
-//   POST /api/plants/look  {image, close?, wide?: base64 JPEG}   {sure, plants: [{latin, name, score | null, by}], problem?}
-//        image = what was in the aiming square, close = its middle half enlarged, wide = the whole view. 1 plant when sure, else up to 2 guesses.
+//   POST /api/plants/look  {image, close?, wide?: base64 JPEG}   {sure, several?, plants: [{latin, name, score | null, by, where?}], problem?}
+//        image = what was in the aiming square, close = its middle half enlarged, wide = the whole view. 
+//        1 plant when sure; several = 2-3 plants in the square, front one first; else up to 2 guesses.
 //        problem = "blurry" | "none" when there is nothing to name.
 //   GET  /api/plants/fact?latin=                 {fact}  one short sentence, or null when there is none
 //
 // Who does what:
 //   - Pl@ntNet (free, 500 a day) names the plant from the photo, with a match score.
-//   - When that match is weak, Claude looks at the same photo with Pl@ntNet's guesses and decides. It may
-//     answer with the kind of plant ("Mint") when close species can't be told apart: Tal's mint came
-//     back as spearmint 7%, peppermint 6% (22 Dec 2026).
+//   - Claude looks at the same photo with Pl@ntNet's guesses, on every snap, because Pl@ntNet gives one
+//     answer for the whole picture and can be sure of the plant behind (Tal's lemon basil in front of a
+//     sweet basil, 22 Dec 2026). It lists each plant, and may answer with the kind ("Mint") when close
+//     species can't be told apart (his mint came back as spearmint 7%, peppermint 6%).
 //   - Claude picks one fun fact from that plant's Wikipedia article and may only use what the article
 //     says, so facts aren't made up. Facts are kept in KV for 90 days (plants:fact:<latin name>), so
 //     a plant seen before costs nothing.
 // Photos are never stored.
 //
 // Worker secrets: PLANTNET_API_KEY (https://my.plantnet.org), ANTHROPIC_API_KEY (https://platform.claude.com).
-// Without the Claude key there are no facts, and a weak match stays two guesses.
+// Without the Claude key there are no facts, and only one plant is named per snap.
 
 import Anthropic from "@anthropic-ai/sdk";
 import { fromThisSite } from "./maps.js";
@@ -81,20 +83,33 @@ const claude = (env, fetcher) => new Anthropic({ apiKey: env.ANTHROPIC_API_KEY, 
 const FALLBACK = { betas: ["server-side-fallback-2026-07-01"], fallbacks: "default" };
 const textOf = (msg) => msg.content.filter((b) => b.type === "text").map((b) => b.text).join("").trim();
 
-const LOOK_PROMPT = `You name plants for a pair of camera glasses. Name the plant at the centre of the aiming square and ignore any others around it. The other photos are of the same moment: the middle of the square enlarged, and the whole view for context.
-The camera is low resolution and enlarged photos look soft. That is normal: judge by leaf shape, how the leaves sit on the stem, growth habit, colour and setting, as you would for a plant seen from across a table.
-A plant recognition service was unsure; its guesses are listed with their scores. Use them as hints, but trust what you see.
-Answer with the most specific name the photo really supports. When close species can't be told apart, give the genus and its everyday name (for example "Mint", "Mentha") instead of picking a species.
-result: "sure" when you would bet on the name at the level you gave it, "guess" when you wouldn't, "blurry" only when you can't even tell what kind of plant it is, "none" when there is no plant at the centre.
-name: the everyday English name. latin: the scientific name without author. Leave both empty for "blurry" and "none".`;
+const LOOK_PROMPT = `You name plants for a pair of camera glasses. List the different kinds of plant in the aiming square, at most 3, the one nearest the camera at the centre first.
+Look for overlaps: a plant in front with small leaves is easy to miss against a bigger one behind it. Leaves of a different size, shape or colour on different stems mean a different plant. List each kind once, and leave out anything only at the edge of the square or too unclear to name. One plant is the usual case: don't split a single plant into two.
+The other photos are of the same moment: the middle of the square enlarged, and the whole view for context. The camera is low resolution and enlarged photos look soft. That is normal: judge by leaf shape, how the leaves sit on the stem, growth habit, colour and setting, as you would for a plant seen from across a table.
+A plant recognition service also looked at the square as a whole; its guesses are listed with their scores. It gives one answer for the whole picture, so its guess may be the plant behind. Use the guesses as hints, but trust what you see.
+Give the most specific name the photo really supports. Garden and kitchen plants often come in several types grown side by side: name the type (its everyday name) when you can tell. When close species can't be told apart, give the genus and its everyday name (for example "Mint", "Mentha").
+result: "ok" when you can name at least one plant, "blurry" only when you can't even tell what kind of plant it is, "none" when there is no plant in the square.
+For each plant, name is the everyday English name, latin the scientific name without author, where is "front" or "behind" (use "front" when there is one plant), sure is whether you would bet on the name at the level you gave it.`;
 const LOOK_SCHEMA = {
   type: "object",
   properties: {
-    result: { type: "string", enum: ["sure", "guess", "blurry", "none"] },
-    name: { type: "string" },
-    latin: { type: "string" },
+    result: { type: "string", enum: ["ok", "blurry", "none"] },
+    plants: {
+      type: "array",
+      items: {
+        type: "object",
+        properties: {
+          name: { type: "string" },
+          latin: { type: "string" },
+          where: { type: "string", enum: ["front", "behind"] },
+          sure: { type: "boolean" },
+        },
+        required: ["name", "latin", "where", "sure"],
+        additionalProperties: false,
+      },
+    },
   },
-  required: ["result", "name", "latin"],
+  required: ["result", "plants"],
   additionalProperties: false,
 };
 
@@ -111,28 +126,45 @@ async function claudeLook({ image, close, wide }, guesses, env, fetcher) {
   });
   if (msg.stop_reason !== "end_turn") return null;
   const r = JSON.parse(textOf(msg));
-  if (r.result === "blurry" || r.result === "none") return { result: r.result };
-  const latin = String(r.latin || "").trim(), name = String(r.name || "").trim();
-  if (!LATIN.test(latin)) return null;
-  return { result: r.result, plant: { latin, name: capital(name || latin), score: null, by: "Claude" } };
+  if (r.result !== "ok") return { problem: r.result, plants: [] };
+  const plants = [];
+  for (const p of r.plants) {
+    const latin = p.latin.trim(), name = p.name.trim();
+    if (!LATIN.test(latin)) continue;
+    const plant = { latin, name: capital(name || latin), score: null, by: "Claude", where: p.where, sure: p.sure };
+    if (!plants.some((q) => q.name.toLowerCase() === plant.name.toLowerCase())) plants.push(plant);
+  }
+  return plants.length ? { plants: plants.slice(0, 3) } : null;
+}
+
+const genus = (p) => p.latin.toLowerCase().replace(/^×\s*/, "").split(" ")[0];
+
+// Puts the two answers together. `first` is Pl@ntNet's (one answer for the whole square), `second` Claude's.
+export function combine(first, second) {
+  if (!second) return first;
+  const best = first.plants[0];
+  if (second.problem) {
+    // Pl@ntNet still had a clear or fair answer: show that rather than nothing.
+    return first.sure || (second.problem === "blurry" && best?.score >= 0.15) ? first : { sure: false, plants: [], problem: second.problem };
+  }
+  if (second.plants.length > 1) return { sure: false, several: true, plants: second.plants };
+  const [plant] = second.plants;
+  // One plant and both agree on the kind: Pl@ntNet's clear answer has the better species and a real score.
+  if (first.sure && genus(best) === genus(plant)) return first;
+  if (!first.sure && plant.sure) return { sure: true, plants: [plant] };
+  const others = first.plants.filter((p) => p.latin.toLowerCase() !== plant.latin.toLowerCase());
+  return { sure: false, plants: [plant, ...others].slice(0, 2) };
 }
 
 async function look(photos, env, fetcher) {
   const first = await plantNet(photos.image, env, fetcher);
-  if (first.sure || !env.ANTHROPIC_API_KEY) return first;
-  let second = null;
+  if (!env.ANTHROPIC_API_KEY) return first;
   try {
-    second = await claudeLook(photos, first.plants, env, fetcher);
+    return combine(first, await claudeLook(photos, first.plants, env, fetcher));
   } catch (e) {
-    console.error("plants second look", e?.status || "", e?.message); // Pl@ntNet's guesses still stand
+    console.error("plants second look", e?.status || "", e?.message); // Pl@ntNet's answer still stands
+    return first;
   }
-  if (!second) return first;
-  // A blurry photo that still gave Pl@ntNet a fair guess: show the guess rather than nothing.
-  if (second.result === "blurry" && first.plants[0]?.score >= 0.15) return first;
-  if (!second.plant) return { sure: false, plants: [], problem: second.result };
-  if (second.result === "sure") return { sure: true, plants: [second.plant] };
-  const others = first.plants.filter((p) => p.latin.toLowerCase() !== second.plant.latin.toLowerCase());
-  return { sure: false, plants: [second.plant, ...others].slice(0, 2) };
 }
 
 async function article(latin, fetcher) {
@@ -169,7 +201,7 @@ async function fact(latin, env, fetcher) {
   const key = `plants:fact:${latin.toLowerCase()}`;
   const kept = env.PLACES ? await env.PLACES.get(key) : null;
   if (kept) return kept;
-  if (!env.ANTHROPIC_API_KEY) return null;
+  if (!env.ANTHROPIC_API_KEY) throw new Upstream(503, "No fun facts yet: the Claude key isn't set up");
   const text = await article(latin, fetcher);
   if (text.length < 200) return null;
   const line = await writeFact(latin, text, env, fetcher);

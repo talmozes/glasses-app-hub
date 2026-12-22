@@ -1,6 +1,6 @@
 // Plants for the glasses (Maya's idea): look at a plant, pinch, and get its name and one fun fact.
-// Data: our own /api/plants (src/plants.js): Pl@ntNet names it, Claude takes a second look when that
-// match is weak, and the fact comes from Wikipedia.
+// Data: our own /api/plants (src/plants.js): Pl@ntNet names it, Claude looks for
+// every plant in the square, and the fact comes from Wikipedia.
 // Photos are never stored.
 (function () {
   const $ = (id) => document.getElementById(id);
@@ -12,6 +12,7 @@
   let turn = 0;    // goes up on every view change, so a late answer never lands on another screen
   let plant = null; // {latin, name, score, fact?}
   let guesses = [];
+  let several = false; // guesses are different plants in the square, not guesses at one
 
   async function call(path, init) {
     let res;
@@ -32,6 +33,8 @@
     return e;
   };
   const match = (p) => (p.score == null ? "best guess" : `${Math.round(p.score * 100)}% match`);
+
+  const place = (p) => `${p.where === "behind" ? "behind" : "in front"}${p.sure ? "" : ", a guess"}`;
 
   // ---------- views and Back ----------
   // The glasses' Back button is browser Back, so every nested view gets a history entry.
@@ -191,7 +194,7 @@
         return;
       }
       if (res.sure) { plant = res.plants[0]; go("plant-view"); }
-      else { guesses = res.plants; go("unsure-view"); }
+      else { guesses = res.plants; several = !!res.several; go("unsure-view"); }
     } catch (e) {
       if (current === "cam-view") tip(e.message, true);
     } finally {
@@ -215,22 +218,24 @@
     $("p-source").textContent = `Name from ${p.by}${p.fact ? ", fact from Wikipedia" : ""}`;
     if (p.fact) { setFact(p.fact); return; }
     setFact("Finding a fun fact…", true);
-    let fact = null;
-    try { fact = (await call(`fact?latin=${encodeURIComponent(p.latin)}`)).fact; } catch { /* the name is enough */ }
+    let fact = null, why = "No fun fact for this one.";
+    try { fact = (await call(`fact?latin=${encodeURIComponent(p.latin)}`)).fact; } catch (e) { why = e.message; }
     p.fact = fact;
     if (mine !== turn) return;
     if (fact) { setFact(fact); $("p-source").textContent = `Name from ${p.by}, fact from Wikipedia`; }
-    else setFact("No fun fact for this one.", true);
+    else setFact(why, true);
   }
   $("again-btn").addEventListener("click", backToCamera);
 
   // ---------- 3. not sure ----------
   function renderGuesses() {
-    $("u-title").textContent = guesses.length > 1 ? "Not sure. One of these?" : "Not sure. Is it this?";
+    $("u-title").classList.toggle("unsure", !several);
+    $("u-help").textContent = several ? "Pinch one for its fun fact." : "Pinch one for its fun fact, or go a little closer and snap again.";
+    $("u-title").textContent = several ? `${guesses.length} plants here` : guesses.length > 1 ? "Not sure. One of these?" : "Not sure. Is it this?";
     $("u-list").textContent = "";
     for (const g of guesses) {
       const b = el("button", "focusable guess", "");
-      b.append(el("span", "name", g.name), el("span", "match", match(g)));
+      b.append(el("span", "name", g.name), el("span", "match", several ? place(g) : match(g)));
       b.addEventListener("click", () => { plant = g; go("plant-view"); });
       $("u-list").append(b);
     }
