@@ -186,13 +186,13 @@
     const n = el("span", "name", i.name); n.dir = "auto";
     b.append(box, n, el("span", "amt", i.amount || ""));
     b.setAttribute("aria-pressed", String(i.checked));
-    b.addEventListener("click", () => tick(i, b));
+    b.addEventListener("click", () => tickItem(i, b));
     return b;
   }
 
   // Optimistic: the row changes at once; if Bon App refuses, it goes back and says so.
   let pendingTicks = 0;
-  async function tick(i, row) {
+  async function tickItem(i, row) {
     const want = !i.checked;
     i.checked = want;
     const idx = [...$("shop-list").querySelectorAll(".item")].indexOf(row);
@@ -461,7 +461,7 @@
     $("a-timer").textContent = first ? `${first.label} ${Cook.clock(left(first))}` : "";
   }
 
-  function tick() {
+  function checkTimers() {
     let changed = false;
     for (const t of timers) if (!t.done && t.endsAt <= Date.now()) { t.done = true; changed = true; }
     if (changed) save();
@@ -470,7 +470,7 @@
     const due = timers.find((t) => t.done);
     if (due && (!overlayOpen() || !shown || !timers.find((t) => t.id === shown)?.done)) openOverlay(due.id);
   }
-  setInterval(tick, 1000);
+  setInterval(checkTimers, 1000);
 
   // ---------- the overlay: a timer that ended, or one picked from the strip ----------
   function overlayOpen() { return !$("t-overlay").hidden; }
@@ -566,7 +566,7 @@
   }
   document.addEventListener("visibilitychange", () => {
     if (document.visibilityState !== "visible") return;
-    tick();
+    checkTimers();
     if (COOK_VIEWS.has(current)) keepAwake();
   });
 
