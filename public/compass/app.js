@@ -4,7 +4,7 @@
 // Sun), the Moon, a planet or a bright star, worked out from the phone's location and the time.
 (function () {
   const $ = (id) => document.getElementById(id);
-  const STORE = "compass.last.v1";
+  const STORE = "compass.last.v1", SENT = "Result sent. On your Mac: metappss.com/compass/result";
   const WALK_S = 60;
   // Indoors: line up on the iPhone's Compass app at four headings, then north again after a walk.
   // Looking up and leaning must not move the heading; a last hold shows whether it drifts.
@@ -222,15 +222,32 @@
       at: Date.now(), target: run.targetName, absolute: run.absolute, hz: run.hz, level: run.level, angles: run.angles,
       stillDrift: run.stillDrift, accuracy: run.accuracy, paused: run.paused, ...part,
     };
-    try { localStorage.setItem(STORE, JSON.stringify(r)); } catch {}
     r.log = run.log;
+    try { localStorage.setItem(STORE, JSON.stringify(r)); } catch {}
     end();
     showResult(r);
-    // Kept on the site too, so it can be copied from the Mac (/compass/result.html) instead of typed.
-    fetch("/api/compass/result", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(r) })
-      .then((res) => { if (!res.ok) throw 0; $("sent").textContent = "Saved. On your Mac: metappss.com/compass/result"; })
-      .catch(() => { $("sent").textContent = "Couldn’t save it to the site. It stays here under Last result."; });
+    send();
   }
+  // The result is kept on the site too, so it can be copied from the Mac (/compass/result.html)
+  // instead of typed. One that didn't get there is sent again when the app opens or comes back.
+  const last = () => { try { return JSON.parse(localStorage.getItem(STORE)); } catch { return null; } };
+  let sending = false;
+  async function send() {
+    const r = last();
+    if (!r || r.sent || sending) return;
+    sending = true;
+    say("Sending it to your Mac…");
+    let why = "no connection";
+    try {
+      const res = await fetch("/api/compass/result", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(r) });
+      why = res.ok ? "" : `error ${res.status}`;
+      if (!why && last()?.at === r.at) localStorage.setItem(STORE, JSON.stringify({ ...r, sent: true }));
+    } catch {}
+    sending = false;
+    say(why ? `Not sent (${why}). Open this app again to retry.` : SENT);
+    if (!why && last()?.at !== r.at) send();
+  }
+  const say = (text) => { $("sent").textContent = $("sent-start").textContent = text; };
   function finish() {
     const R = run.readings, known = R[0].off != null;
     // For a fixed spot, compare with the first reading; for a known direction, with the truth
@@ -258,7 +275,7 @@
       ["Phone location", r.accuracy == null ? "none" : `±${Math.round(r.accuracy)} m`],
     ];
     if (r.paused) rows.push(["Display went off", "yes, retest"]);
-    $("sent").textContent = "";
+    $("sent").textContent = r.sent ? SENT : "";
     $("rows").textContent = "";
     for (const [k, val] of rows) {
       const dt = document.createElement("dt"), dd = document.createElement("dd");
@@ -268,11 +285,12 @@
     show("result-view");
   }
 
-  document.addEventListener("visibilitychange", () => { if (document.hidden && run) run.paused = true; });
+  document.addEventListener("visibilitychange", () => { if (document.hidden) { if (run) run.paused = true; } else if (!run) send(); });
   window.addEventListener("pagehide", end);
   $("start-btn").addEventListener("click", start);
   $("aim-btn").addEventListener("click", take);
   $("again-btn").addEventListener("click", () => history.back());
-  $("last-btn").addEventListener("click", () => { try { showResult(JSON.parse(localStorage.getItem(STORE))); } catch {} });
+  $("last-btn").addEventListener("click", () => { const r = last(); if (r) { showResult(r); send(); } });
   $("last-btn").hidden = !localStorage.getItem(STORE);
+  send();
 })();

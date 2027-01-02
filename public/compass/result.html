@@ -18,23 +18,30 @@
   <button id="copy" hidden>Copy for Claude</button>
   <pre id="text" hidden></pre>
   <script>
-    (async () => {
-      const $ = (id) => document.getElementById(id);
+    // Asks again every 10 seconds: a new result can take up to a minute to show up here.
+    const $ = (id) => document.getElementById(id);
+    let shown = null;
+    async function load() {
       try {
         const res = await fetch("/api/compass/result", { cache: "no-store" });
         if (!res.ok) throw 0;
         const { result } = await res.json();
-        if (!result) { $("when").textContent = "No result yet. Run the compass test on the glasses, then reload this page."; return; }
+        if (!result) { if (!shown) $("when").textContent = "No result yet. Open the compass test on the glasses. The result shows up here by itself, within about a minute."; return; }
+        if (shown && result.at <= shown) return;
+        shown = result.at;
         const { log = [], ...rest } = result;
         $("when").textContent = "Test run " + new Date(result.at).toLocaleString();
         $("text").textContent = JSON.stringify(rest) + "\n" + log.map((l) => l.join(" ")).join("\n");
         $("text").hidden = $("copy").hidden = false;
-        $("copy").onclick = async () => {
-          try { await navigator.clipboard.writeText($("text").textContent); $("copy").textContent = "Copied"; }
-          catch { getSelection().selectAllChildren($("text")); $("copy").textContent = "Press Command C"; }
-        };
-      } catch { $("when").textContent = "Couldn’t load the result. Reload to try again."; }
-    })();
+        $("copy").textContent = "Copy for Claude";
+      } catch { if (!shown) $("when").textContent = "Couldn’t load the result. Trying again…"; }
+    }
+    $("copy").onclick = async () => {
+      try { await navigator.clipboard.writeText($("text").textContent); $("copy").textContent = "Copied"; }
+      catch { getSelection().selectAllChildren($("text")); $("copy").textContent = "Press Command C"; }
+    };
+    load();
+    setInterval(load, 10_000);
   </script>
 </body>
 </html>
