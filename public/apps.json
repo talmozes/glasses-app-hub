@@ -7,5 +7,6 @@
   {"name": "Bon App", "path": "/bonapp/", "icon": "♨", "kind": "Shopping and recipes"},
   {"name": "Travel", "path": "/travel/", "icon": "✈", "kind": "Flights"},
   {"name": "Food log", "path": "/food/", "icon": "◍", "kind": "Calories and nutrients"},
-  {"name": "Plants", "path": "/plants/", "icon": "❦", "kind": "Name and a fun fact"}
+  {"name": "Plants", "path": "/plants/", "icon": "❦", "kind": "Name and a fun fact"},
+  {"name": "Compass test", "path": "/compass/", "icon": "✛", "kind": "Which way you look"}
 ]

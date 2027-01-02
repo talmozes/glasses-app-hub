@@ -195,6 +195,15 @@ recipe he cooked + how many people it fed, leftovers snap, left/right portion fi
   it isn't made up. Kept in KV `plants:fact:<latin>` 90 days. No key: the glasses say so instead of a fact, and one plant per snap.
 - The camera starts by itself only when it is already allowed; otherwise the first pinch asks. Photos are never stored.
 
+## Head direction and the sky
+`public/kit/head.js` (which way the head points) and `public/kit/sky.js` (Sun, Moon, planets, star positions) are
+shared by every app that puts things in their real direction; don't write a second one.
+- Meta doesn't promise a true compass: `deviceorientationabsolute` when it fires, else `deviceorientation`, whose zero is
+  random each start. `Head.lineUp(az)` corrects it from one known direction. Display view is 14° x 14° (about 42 px a degree).
+- `/compass/` is the on-glasses test: heading absolute or not, error against a known direction (own shadow, Moon, planet,
+  bright star), change after a full turn and after a minute, location accuracy.
+- Never ask anyone to look at the Sun: to line up by day, face your own shadow (Sun's azimuth + 180°).
+
 ## Hub menu
 `/` lists the apps one per line, scrolling up/down. Order and hidden apps are set on the laptop page
 `/hub-setup/` (Access: paths `hub-setup`, `api/hub-setup`), stored in KV `PLACES` key `hub:layout`
