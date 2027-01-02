@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Compass test result</title>
+  <style>
+    body { margin: 0 auto; max-width: 760px; padding: 28px 20px; background: #0e1a1f; color: #f2f6f8; font: 17px/1.5 system-ui, sans-serif; }
+    h1 { font-size: 28px; margin: 0 0 6px; }
+    button { font: inherit; font-weight: 700; min-height: 48px; padding: 0 24px; border: 0; border-radius: 24px; background: #38d6ff; color: #00222c; cursor: pointer; }
+    button:focus-visible { outline: 3px solid #ffc861; outline-offset: 2px; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; background: #000; padding: 16px; border-radius: 12px; }
+  </style>
+</head>
+<body>
+  <h1>Compass test result</h1>
+  <p id="when" role="status">Loading…</p>
+  <button id="copy" hidden>Copy for Claude</button>
+  <pre id="text" hidden></pre>
+  <script>
+    (async () => {
+      const $ = (id) => document.getElementById(id);
+      try {
+        const res = await fetch("/api/compass/result", { cache: "no-store" });
+        if (!res.ok) throw 0;
+        const { result } = await res.json();
+        if (!result) { $("when").textContent = "No result yet. Run the compass test on the glasses, then reload this page."; return; }
+        const { log = [], ...rest } = result;
+        $("when").textContent = "Test run " + new Date(result.at).toLocaleString();
+        $("text").textContent = JSON.stringify(rest) + "\n" + log.map((l) => l.join(" ")).join("\n");
+        $("text").hidden = $("copy").hidden = false;
+        $("copy").onclick = async () => {
+          try { await navigator.clipboard.writeText($("text").textContent); $("copy").textContent = "Copied"; }
+          catch { getSelection().selectAllChildren($("text")); $("copy").textContent = "Press Command C"; }
+        };
+      } catch { $("when").textContent = "Couldn’t load the result. Reload to try again."; }
+    })();
+  </script>
+</body>
+</html>

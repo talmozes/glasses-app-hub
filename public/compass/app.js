@@ -7,7 +7,7 @@
   const STORE = "compass.last.v1";
   const WALK_S = 60;
   // Indoors: line up on the iPhone's Compass app at four headings, then north again after a walk.
-  // Two nods there show which way each sensor axis runs, and a last hold shows whether it has settled.
+  // Looking up and leaning must not move the heading; a last hold shows whether it drifts.
   const TURNS = [["north", 0], ["east", 90], ["south", 180], ["west", 270], ["north", 0]];
   const NODS = [["up", "Look up", "Still facing north, look up at the ceiling and hold."], ["tilt", "Lean your head right", "Face north, look ahead, and lean your head towards your right shoulder."]];
   let current = "start-view", run = null, timer = null, wake = null;
@@ -35,8 +35,15 @@
     if (current !== "start-view") history.back(); else end();
   }
 
+  // The plain event, where the glasses also send one, to compare with the compass one.
+  let plain = null;
+  window.addEventListener("deviceorientation", (e) => { if (run && !e.absolute && typeof e.alpha === "number") plain = e.alpha; });
+  const r1 = (x) => Math.round(x * 10) / 10;
   function onLook(look) {
     if (!run) return;
+    // Once a second, the whole run: seconds, step, raw angles, plain alpha.
+    const t = (performance.now() - run.t0) / 1000;
+    if (t >= run.log.length) run.log.push([r1(t), current.replace("-view", "") + run.readings.length, ...look.angles.map(r1), plain == null ? null : r1(plain)]);
     run.events++;
     run.absolute = look.absolute;
     if (run.still) { run.still.push({ az: look.rawAz, alt: look.rawAlt }); run.first.push(look.angles); }
@@ -60,7 +67,8 @@
     const state = await head.start();
     if (state === "denied") return fail("Motion access was refused. Allow it for this app, then start again.");
     if (state === "unsupported") return fail("This browser has no motion sensors.");
-    run = { events: 0, still: null, first: [], hold: null, paused: false, place: null, accuracy: null, readings: [] };
+    plain = null;
+    run = { t0: performance.now(), log: [], events: 0, still: null, first: [], hold: null, paused: false, place: null, accuracy: null, readings: [] };
     const mine = run;
     const fix = (p) => {
       if (run !== mine) return;
@@ -174,7 +182,6 @@
   function verdict(r) {
     // By phone and by eye each reading is only good to about 5°, so the limits are wider.
     if (r.turns) {
-      if (r.good === false) return ["Couldn’t work out the axes", "bad"];
       if (r.worst <= 10) return ["Good at home: a true compass", ""];
       if (r.spread <= 10) return ["Good at home after lining up", ""];
       if (r.spread <= 20) return ["Uneven at home. Try outdoors", "mid"];
@@ -194,23 +201,20 @@
       countdown($("still-count"), 10, () => { run.hold = null; finishPhone(held); });
     });
   }
-  // Heading change over a hold, in the given frame: last fifth against first fifth.
-  function holdDrift(samples, frame) {
-    const n = Math.max(1, Math.floor(samples.length / 5)), az = (list) => Head.direction(Head.meanBasis(list, frame)).az;
+  // Heading change over a hold: last fifth against first fifth.
+  function holdDrift(samples) {
+    const n = Math.max(1, Math.floor(samples.length / 5)), az = (list) => Head.direction(Head.meanBasis(list)).az;
     return samples.length < 5 ? null : Head.diff(az(samples.slice(-n)), az(samples.slice(0, n)));
   }
   function finishPhone(held) {
-    const best = Head.fit(run.readings), good = best.error < 15, f = best.frame;
-    const off = run.readings.slice(0, 5).map((x) => Head.diff(Head.direction(Head.meanBasis(x.samples, f)).az, x.az));
-    const rel = off.map((x) => Head.diff(x, off[0]));
-    const mid = off[0] + rel.slice(0, 4).reduce((a, b) => a + b, 0) / 4;
-    if (good) Head.saveFrame(f);
-    const axis = (v) => (v.some((n) => n < 0) ? "−" : "+") + "xyz"[v.findIndex((n) => n)];
+    const view = run.readings.map((x) => Head.direction(Head.meanBasis(x.samples)));
+    const off = view.map((v, i) => Head.diff(v.az, run.readings[i].az)), rel = off.map((x) => Head.diff(x, off[0]));
+    const mid = off[0] + rel.slice(0, 4).reduce((a, b) => a + b, 0) / 4, five = rel.slice(0, 5);
     done({
-      off: Head.diff(mid, 0), worst: Math.max(...off.map(Math.abs)), altOff: null, turns: off.slice(0, 4), minute: rel[4], spread: Math.max(...rel) - Math.min(...rel),
-      level: Head.direction(Head.meanBasis(run.readings[0].samples, f)).alt, stillDrift: holdDrift(run.first, f), endDrift: holdDrift(held, f), good,
-      axes: `${f.s.map((n) => (n < 0 ? "−" : "+")).join("")} ${axis(f.r)}${axis(f.u)} ${Math.round(best.error)}°`,
-      raw: [0, 1, 5, 6].map((i) => run.readings[i].samples.at(-1).map(Math.round).join(" ")),
+      off: Head.diff(mid, 0), worst: Math.max(...off.slice(0, 5).map(Math.abs)), altOff: null, turns: off.slice(0, 4), minute: rel[4], spread: Math.max(...five) - Math.min(...five),
+      level: view[0].alt, stillDrift: holdDrift(run.first), endDrift: holdDrift(held),
+      upMove: Head.diff(off[5], off[4]), leanMove: Head.diff(off[6], off[4]), upAlt: view[5].alt, leanRoll: view[6].roll,
+      raw: run.readings.map((x) => x.samples.at(-1).map(r1)),
     });
   }
   function done(part) {
@@ -219,8 +223,13 @@
       stillDrift: run.stillDrift, accuracy: run.accuracy, paused: run.paused, ...part,
     };
     try { localStorage.setItem(STORE, JSON.stringify(r)); } catch {}
+    r.log = run.log;
     end();
     showResult(r);
+    // Kept on the site too, so it can be copied from the Mac (/compass/result.html) instead of typed.
+    fetch("/api/compass/result", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(r) })
+      .then((res) => { if (!res.ok) throw 0; $("sent").textContent = "Saved. On your Mac: metappss.com/compass/result"; })
+      .catch(() => { $("sent").textContent = "Couldn’t save it to the site. It stays here under Last result."; });
   }
   function finish() {
     const R = run.readings, known = R[0].off != null;
@@ -244,12 +253,12 @@
       ["After a minute", deg(r.minute)],
       r.turns ? ["Holding still, start / end", `${deg(r.stillDrift)} / ${deg(r.endDrift)}`] : ["Holding still 10 s", deg(r.stillDrift)],
       ["Level / height error", `${deg(r.level)} / ${r.altOff == null ? "–" : deg(r.altOff)}`],
-      ...(r.axes ? [["Axes", r.axes]] : []),
-      ...(r.raw ? [["Raw N, E", r.raw.slice(0, 2).join(", ")], ["Raw up, lean", r.raw.slice(2).join(", ")]] : []),
+      ...(r.turns ? [["Moved by looking up / leaning", `${deg(r.upMove)} / ${deg(r.leanMove)}`]] : []),
       ["Readings a second", Math.round(r.hz)],
       ["Phone location", r.accuracy == null ? "none" : `±${Math.round(r.accuracy)} m`],
     ];
     if (r.paused) rows.push(["Display went off", "yes, retest"]);
+    $("sent").textContent = "";
     $("rows").textContent = "";
     for (const [k, val] of rows) {
       const dt = document.createElement("dt"), dd = document.createElement("dd");

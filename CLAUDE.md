@@ -209,10 +209,11 @@ recipe he cooked + how many people it fed, leftovers snap, left/right portion fi
 `public/kit/head.js` (which way the head points) and `public/kit/sky.js` (Sun, Moon, planets, star positions) are
 shared by every app that puts things in their real direction; don't write a second one.
 - Meta doesn't promise a true compass: `deviceorientationabsolute` when it fires, else `deviceorientation`, whose zero is
-  random each start. The glasses' axes aren't the web standard's: Tal's home test (2 Jan 2027) read right turns as left, so
-  alpha is clockwise by default, and the "iPhone compass" test fits the exact axes and stores them (`head.frame.v1`). `Head.lineUp(az)` corrects it from one known direction. Display view is 14° x 14° (about 42 px a degree).
+  random each start. The glasses' angles aren't the web standard's (two runs on Tal's pair, 2 Jan 2027): alpha is a
+  clockwise compass heading of the face that doesn't change with a lean; beta and gamma are standard; level reads 14° down. `Head.lineUp(az)` corrects it from one known direction. Display view is 14° x 14° (about 42 px a degree).
 - `/compass/` is the on-glasses test: heading absolute or not, error against a known direction (own shadow, Moon, planet,
-  bright star), change after a full turn and after a minute, location accuracy.
+  bright star), change after a full turn and after a minute, location accuracy. Each run is saved in KV `compass:last`
+  (`src/compass.js`); Tal copies it on the Mac from `/compass/result`. He can't screenshot the glasses.
 - Never ask anyone to look at the Sun: to line up by day, face your own shadow (Sun's azimuth + 180°).
 
 ## Street places
