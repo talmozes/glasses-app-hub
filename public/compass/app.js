@@ -195,7 +195,7 @@
   function lastHold() {
     $("still-title").textContent = "Look straight ahead again";
     show("still-view");
-    countdown($("still-count"), 2, () => {
+    countdown($("still-count"), 4, () => { // time to straighten up after the lean
       const held = [];
       run.hold = held;
       countdown($("still-count"), 10, () => { run.hold = null; finishPhone(held); });
