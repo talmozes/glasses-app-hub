@@ -1,7 +1,8 @@
 // /api/street/*: the street places finder on the glasses (metappss.com/street). Look at a shop and see
 // what it is, in English: "Italian food", "Shoe shop", "Pharmacy".
 //
-//   GET  /api/street/near?at=lat,lng&cat=all   {places: [{id, name, kind, group, lat, lng}]}, nearest first
+//   GET  /api/street/near?at=lat,lng&cat=all&r=85&by=near   {places: [{id, name, kind, group, lat, lng}]}
+//        r: metres around you. by: near = the 20 nearest per search, popular = the 20 best known
 //        cat: all | food | coffee | shops | pharmacy | cash | sights | transport
 //   GET  /api/street/place?id=                 {open, until, opens, rating, price} for one place
 //   POST /api/street/read  {image, close?: base64 JPEG}
@@ -33,16 +34,10 @@ const CASH = ["bank", "atm"];
 const SIGHTS = ["tourist_attraction", "museum", "art_gallery", "historical_landmark", "cultural_landmark", "monument", "church", "mosque", "synagogue", "hindu_temple", "park", "plaza", "performing_arts_theater"];
 const TRANSPORT = ["subway_station", "train_station", "light_rail_station", "bus_station", "bus_stop", "taxi_stand"];
 const OTHER = [...PHARMACY, ...CASH, ...SIGHTS, "hospital", "doctor", "dentist", "post_office", "lodging", "hair_care", "beauty_salon", "gym", "laundry", "police", "travel_agency", "real_estate_agency", "movie_theater", "subway_station", "train_station"];
-// Each category: the searches it makes and how far they reach (metres).
+// Each category: the searches it makes.
 export const CATS = {
-  all: { calls: [FOOD, SHOPS, OTHER], radius: 80 },
-  food: { calls: [FOOD], radius: 150 },
-  coffee: { calls: [COFFEE], radius: 200 },
-  shops: { calls: [SHOPS], radius: 150 },
-  pharmacy: { calls: [PHARMACY], radius: 400 },
-  cash: { calls: [CASH], radius: 400 },
-  sights: { calls: [SIGHTS], radius: 400 },
-  transport: { calls: [TRANSPORT], radius: 400 },
+  all: [FOOD, SHOPS, OTHER], food: [FOOD], coffee: [COFFEE], shops: [SHOPS],
+  pharmacy: [PHARMACY], cash: [CASH], sights: [SIGHTS], transport: [TRANSPORT],
 };
 
 function json(body, status = 200) {
@@ -95,12 +90,11 @@ async function google(url, init, env, fetcher) {
   return data;
 }
 
-async function near(at, cat, env, fetcher) {
-  const { calls, radius } = CATS[cat];
-  const answers = await Promise.allSettled(calls.map((includedTypes) => google(NEARBY, {
+async function near(at, cat, radius, by, env, fetcher) {
+  const answers = await Promise.allSettled(CATS[cat].map((includedTypes) => google(NEARBY, {
     method: "POST",
     headers: { "content-type": "application/json", "x-goog-api-key": env.MAPS_API_KEY, "x-goog-fieldmask": NEAR_FIELDS },
-    body: JSON.stringify({ includedTypes, languageCode: "en", maxResultCount: 20, rankPreference: "DISTANCE", locationRestriction: { circle: { center: at, radius } } }),
+    body: JSON.stringify({ includedTypes, languageCode: "en", maxResultCount: 20, rankPreference: by === "popular" ? "POPULARITY" : "DISTANCE", locationRestriction: { circle: { center: at, radius } } }),
   }, env, fetcher)));
   const good = answers.filter((a) => a.status === "fulfilled");
   if (!good.length) throw answers[0].reason;
@@ -185,8 +179,9 @@ export async function handleStreet(request, env, route, deps = {}) {
     if (route === "near") {
       const at = parseLatLng(p.get("at"));
       const cat = p.get("cat") || "all";
-      if (!at || !Object.hasOwn(CATS, cat)) return json({ error: "need at and cat" }, 400);
-      return json({ places: await near(at, cat, env, fetcher) });
+      const r = Number(p.get("r") || 85), by = p.get("by") || "near";
+      if (!at || !Object.hasOwn(CATS, cat) || !(r >= 20 && r <= 1000) || !["near", "popular"].includes(by)) return json({ error: "need at, cat, r and by" }, 400);
+      return json({ places: await near(at, cat, r, by, env, fetcher) });
     }
     if (route === "place") {
       const id = p.get("id") || "";

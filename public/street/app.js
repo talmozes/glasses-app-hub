@@ -5,7 +5,7 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const G = StreetGeo;
-  const views = ["start-view", "street-view", "unsure-view", "cats-view", "list-view", "place-view", "read-view", "sign-view"];
+  const views = ["start-view", "street-view", "unsure-view", "cats-view", "range-view", "list-view", "place-view", "read-view", "sign-view"];
   const ICONS = {
     all: "M4 4h6v6H4zM14 4h6v6h-6zM4 14h6v6H4zM14 14h6v6h-6z",
     food: "M6 3v6a3 3 0 0 0 6 0V3M9 3v18M18 3c-3 2-3 8 0 9v9",
@@ -19,13 +19,15 @@
     sign: "M3 5h18v10H3zM12 15v6M7 10h10",
   };
   const CATS = [["all", "Everything"], ["food", "Food"], ["coffee", "Coffee"], ["shops", "Shops"], ["pharmacy", "Pharmacy"], ["cash", "Cash"], ["sights", "Sights"], ["transport", "Transport"]];
-  const REACH = { all: 45, food: 60, shops: 60, coffee: 100 }; // how far a label may be, metres; others 250
-  const REFETCH = 35;    // metres walked before asking Google again (each "all" is 3 paid-quota calls)
+  const RANGES = [30, 50, 100, 500]; // Tal picks how far to look, metres
+  const REFETCH = 35;    // metres walked before asking Google again (each "all" is 3 quota calls)
   const POOR = 20;       // phone accuracy, metres, from which labels are likely doors off
 
   let current = "start-view";
   let turn = 0;          // goes up on every view change, so a late answer never lands on another screen
   let cat = "all";
+  let range = Number(localStorage.getItem("street.range"));
+  if (!RANGES.includes(range)) range = 50;
   let place = null;      // the one open in place-view
   let warned = false;    // the "labels may be off" screen is shown once
 
@@ -59,11 +61,12 @@
     if (id === "read-view") { tip("Fill the square with one shop sign"); startCamera(); } else stopCamera();
     if (id === "street-view") { shown = null; renderChips(); renderStreet(); }
     if (id === "cats-view") renderCats();
+    if (id === "range-view") renderRanges();
     if (id === "list-view") renderList(true);
     if (id === "place-view") renderPlace();
     if (id === "street-view" || id === "list-view") refresh();
     if (id === "street-view") Glasses.focus($("card"));
-    else if (id === "cats-view") Glasses.focus(document.querySelector(".cat.on"));
+    else if (id === "cats-view" || id === "range-view") Glasses.focus($(id).querySelector(".cat.on"));
     else if (id === "list-view") focusList();
     else Glasses.focus($(id).querySelector("[data-autofocus]"));
   }
@@ -174,29 +177,46 @@
   $("un-go").addEventListener("click", toStreet);
 
   // ---------- places ----------
-  // Kept in memory only (Google's terms), one answer per category.
-  const got = {};        // cat -> {at, places}
+  // Kept in memory only (Google's terms). Google gives at most 20 places a search, so on a busy street the
+  // nearest 20 end long before 100 m. Two layers: "near" always, and for the wide ranges also "popular",
+  // the best-known places further out. `again`: metres walked before asking for that layer again.
+  const got = {};        // layer key -> {at, places}
   let asking = "", askError = "", retryAt = 0;
-  async function load(c, at) {
-    const { places } = await call(`near?at=${at.lat.toFixed(6)},${at.lng.toFixed(6)}&cat=${c}`);
-    got[c] = { at, places };
+  const layers = (c = cat) => {
+    const near = { c, by: "near", r: Math.min(range, 100) + REFETCH, again: REFETCH };
+    const all = range < 100 ? [near] : [near, { c, by: "popular", r: Math.round(range * 1.3), again: range * 0.3 }];
+    for (const l of all) l.key = `${l.c}:${l.by}:${l.r}`;
+    return all;
+  };
+  const due = (l, at) => !got[l.key] || G.from(got[l.key].at, at).d >= l.again;
+  const waiting = () => !!asking || layers().some((l) => !got[l.key]);
+  async function load(l, at) {
+    const { places } = await call(`near?at=${at.lat.toFixed(6)},${at.lng.toFixed(6)}&cat=${l.c}&r=${l.r}&by=${l.by}`);
+    got[l.key] = { at, places };
     return places;
   }
   async function refresh() {
     if (!fix || asking || Date.now() < retryAt || !["street-view", "list-view"].includes(current)) return;
-    const c = cat, have = got[c];
-    if (have && G.from(have.at, fix).d < REFETCH) return;
-    asking = c;
+    const need = layers().filter((l) => due(l, fix));
+    if (!need.length) return;
+    const was = `${cat} ${range}`, at = fix;
+    asking = was;
     askError = "";
     soon();
-    try { await load(c, fix); }
-    catch (e) { askError = e.message; retryAt = Date.now() + 10_000; setTimeout(refresh, 10_500); }
+    const bad = (await Promise.allSettled(need.map((l) => load(l, at)))).find((r) => r.status === "rejected");
     asking = "";
+    if (`${cat} ${range}` !== was) refresh();
+    else if (bad) { askError = bad.reason.message; retryAt = Date.now() + 10_000; setTimeout(refresh, 10_500); }
     soon();
     if (current === "list-view") renderList();
-    if (cat !== c) refresh();
   }
-  const placesNow = () => (got[cat] && fix && G.from(got[cat].at, fix).d < 300 ? got[cat].places : []);
+  const merged = (list) => [...new Map(list.map((p) => [p.id, p])).values()];
+  function placesNow() {
+    const pos = position();
+    if (!pos) return [];
+    return merged(layers().flatMap((l) => (got[l.key] && G.from(got[l.key].at, fix).d < 300 ? got[l.key].places : [])))
+      .filter((p) => G.from(pos, p).d <= range);
+  }
 
   // ---------- 2. the street ----------
   let shown = null;      // the place on the card
@@ -226,10 +246,10 @@
     set($("street-note"), askError || (asking && places.length ? "Looking around…" : ""));
     shown = shown && places.some((p) => p.id === shown.id) ? shown : null;
     if (!pos) return card("sign", fixError ? "No location" : "Finding you…", fixError || "Waiting for your phone", "", openRead, true);
-    if (!places.length) return card("sign", asking || !got[cat] ? "Looking around…" : cat === "all" ? "Nothing known here" : `No ${catName().toLowerCase()} nearby`, asking || !got[cat] ? "" : "Pinch to read a sign", "", openRead, true);
+    if (!places.length) return card("sign", waiting() ? "Looking around…" : cat === "all" ? "Nothing known nearby" : `No ${catName().toLowerCase()} found`, waiting() ? "" : `Within ${range} m. Pinch to change`, "", openRange, true);
     if (!l) return card("all", `${places.length} places nearby`, "I can't tell where you look. Pinch for the list", "", openList, true);
     if (!l.known) return card("sign", "Read one sign first", "It tells me which way you look", "", openRead, true);
-    const { here, left, right } = G.gaze(G.around(places, pos, l.az), REACH[cat] || 250, shown && shown.id);
+    const { here, left, right } = G.gaze(G.around(places, pos, l.az), range, shown && shown.id);
     shown = here;
     if (left) set($("side-left"), `‹ ${left.kind}`);
     if (right) set($("side-right"), `${right.kind} ›`);
@@ -240,6 +260,7 @@
 
   function pick(c) { cat = c; askError = ""; retryAt = 0; shown = null; }
   function renderChips() {
+    $("range-btn").textContent = `Within ${range} m`;
     const extra = !["all", "food", "shops"].includes(cat);
     for (const b of document.querySelectorAll(".chip[data-cat]")) b.classList.toggle("on", b.dataset.cat === cat);
     $("more-btn").classList.toggle("on", extra);
@@ -260,14 +281,32 @@
     }
   }
 
+  function renderRanges() {
+    $("ranges").textContent = "";
+    for (const m of RANGES) {
+      const b = el("button", `focusable cat${m === range ? " on" : ""}`, `${m} m`);
+      b.addEventListener("click", () => {
+        range = m;
+        localStorage.setItem("street.range", String(m));
+        askError = ""; retryAt = 0; shown = null;
+        history.back();
+      });
+      $("ranges").append(b);
+    }
+  }
+  const openRange = () => go("range-view");
+  $("range-btn").addEventListener("click", openRange);
+  $("list-range").addEventListener("click", openRange);
+
   // ---------- 5. the list ----------
   let listIds = "", focusWhenReady = false;
   function renderList(fresh) {
     const pos = position(), l = look();
-    const list = pos ? G.around(placesNow(), pos, l && l.known ? l.az : null).slice(0, 30) : [];
+    const list = pos ? G.around(placesNow(), pos, l && l.known ? l.az : null).slice(0, 120) : [];
     $("list-title").textContent = cat === "all" ? "Around you" : `${catName()} around you`;
+    $("list-range").textContent = `Within ${range} m`;
     $("list-note").hidden = list.length > 0;
-    $("list-note").textContent = !pos ? fixError || "Finding you…" : askError || (asking || !got[cat] ? "Looking around…" : "Nothing found close by.");
+    $("list-note").textContent = !pos ? fixError || "Finding you…" : askError || (waiting() ? "Looking around…" : `Nothing found within ${range} m.`);
     const ids = list.map((p) => p.id).join();
     // While you move through the list it keeps its order; only the distances and arrows change.
     if (!fresh && ids.split(",").sort().join() === listIds.split(",").sort().join()) {
@@ -426,9 +465,10 @@
   }
   $("snap-btn").addEventListener("click", snap);
   async function nearAll(at) {
-    const have = got.all && G.from(got.all.at, at).d < REFETCH ? got.all.places : await load("all", at);
-    // A place from another category (a pharmacy further on) may be the one in front.
-    return [...new Map([...placesNow(), ...have].map((p) => [p.id, p])).values()];
+    const [l] = layers("all");
+    const have = due(l, at) ? await load(l, at) : got[l.key].places;
+    // A place from another category may be the one in front.
+    return merged([...placesNow(), ...have]);
   }
   // Returns the note for the sign screen.
   function match(sign, near, from, before) {
