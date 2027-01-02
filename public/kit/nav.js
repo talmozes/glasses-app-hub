@@ -150,6 +150,14 @@
   }
   deployVersion().then((v) => { loadedVersion = v; });
   document.addEventListener("visibilitychange", checkForUpdate);
+  window.addEventListener("focus", checkForUpdate);
+  // The glasses may wake an app without telling it: check on the first input after a quiet minute too.
+  let lastInput = Date.now();
+  document.addEventListener("keydown", () => {
+    const quiet = Date.now() - lastInput;
+    lastInput = Date.now();
+    if (quiet > 60_000) checkForUpdate();
+  }, true);
   window.addEventListener("pageshow", (e) => { if (e.persisted) checkForUpdate(); });
   window.addEventListener("popstate", () => { if (updatePending) setTimeout(() => { if (atTopView()) location.reload(); }, 0); });
 

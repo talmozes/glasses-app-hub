@@ -16,7 +16,7 @@ Web apps for Meta Ray-Ban Display, hosted as a Cloudflare Worker with static ass
 - `<meta name="mrbd-web-app-capable" content="yes">` in every app's head. Icons are PNG ≥ 52 px; no SVG icons.
 - Text entry: `type="search"` or `text` inputs only (the on-glasses composer doesn't work on password fields).
 - The glasses keep apps alive (paused), so `nav.js` reloads an app when `/api/version` (deploy id) changed:
-  on return to screen, only on the first view (history depth 0, tracked by wrapping pushState) and not while typing.
+  on return to screen or the first input after a quiet minute, only on the first view (history depth 0, tracked by wrapping pushState) and not while typing.
 - Never navigate to another domain; fetch outside data through `/api/*` routes in `src/worker.js`.
 
 ## Site lock (whole site is Tal's only)
@@ -212,7 +212,7 @@ shared by every app that puts things in their real direction; don't write a seco
   random each start. The glasses' angles aren't the web standard's (two runs on Tal's pair, 2 Jan 2027): alpha is a
   clockwise compass heading of the face that doesn't change with a lean; beta and gamma are standard; level reads 14° down. `Head.lineUp(az)` corrects it from one known direction. Display view is 14° x 14° (about 42 px a degree).
 - `/compass/` is the on-glasses test: heading absolute or not, error against a known direction (own shadow, Moon, planet,
-  bright star), change after a full turn and after a minute, location accuracy. Each run is saved in KV `compass:last`
+  bright star), change after a full turn and after a minute, location accuracy. Tal's third run: absolute, each way within about 6° of the iPhone, location ±8 m. Each run is saved in KV `compass:last`
   (`src/compass.js`); Tal copies it on the Mac from `/compass/result`. He can't screenshot the glasses.
 - Never ask anyone to look at the Sun: to line up by day, face your own shadow (Sun's azimuth + 180°).
 
