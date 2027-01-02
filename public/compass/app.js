@@ -7,7 +7,9 @@
   const STORE = "compass.last.v1";
   const WALK_S = 60;
   // Indoors: line up on the iPhone's Compass app at four headings, then north again after a walk.
+  // Two nods there show which way each sensor axis runs, and a last hold shows whether it has settled.
   const TURNS = [["north", 0], ["east", 90], ["south", 180], ["west", 270], ["north", 0]];
+  const NODS = [["up", "Look up", "Still facing north, look up at the ceiling and hold."], ["tilt", "Lean your head right", "Face north, look ahead, and lean your head towards your right shoulder."]];
   let current = "start-view", run = null, timer = null, wake = null;
   const head = Head.create({ onLook });
 
@@ -37,7 +39,8 @@
     if (!run) return;
     run.events++;
     run.absolute = look.absolute;
-    if (run.still) run.still.push({ az: look.rawAz, alt: look.rawAlt });
+    if (run.still) { run.still.push({ az: look.rawAz, alt: look.rawAlt }); run.first.push(look.angles); }
+    if (run.hold) run.hold.push(look.angles);
   }
 
   function countdown(el, seconds, done) {
@@ -57,7 +60,7 @@
     const state = await head.start();
     if (state === "denied") return fail("Motion access was refused. Allow it for this app, then start again.");
     if (state === "unsupported") return fail("This browser has no motion sensors.");
-    run = { events: 0, still: null, paused: false, place: null, accuracy: null, readings: [] };
+    run = { events: 0, still: null, first: [], hold: null, paused: false, place: null, accuracy: null, readings: [] };
     const mine = run;
     const fix = (p) => {
       if (run !== mine) return;
@@ -73,6 +76,7 @@
     }
     try { wake = await navigator.wakeLock.request("screen"); } catch {}
     if (run !== mine) return;
+    $("still-title").textContent = "Look straight ahead";
     show("still-view");
     $("still-count").textContent = "";
     // Two seconds to settle, then ten seconds of readings.
@@ -122,6 +126,10 @@
   }
 
   function aimPhone() {
+    const nod = NODS[run.readings.length - TURNS.length];
+    $("aim-view").classList.toggle("nod", !!nod);
+    $("aim-btn").textContent = nod ? "Pinch while holding" : "Pinch when lined up";
+    if (nod) { $("aim-title").textContent = nod[1]; $("aim-text").textContent = nod[2]; return show("aim-view"); }
     const [name, deg] = TURNS[run.readings.length];
     $("aim-title").textContent = `Face ${name}${run.readings.length === 4 ? " again" : ""}: ${deg}° on the iPhone`;
     $("aim-text").textContent = run.readings.length ? `Turn your whole body with the phone, until it reads ${deg}°. Look straight ahead.`
@@ -130,6 +138,8 @@
   }
   function aim() {
     if (run.target === "Phone") return aimPhone();
+    $("aim-view").classList.remove("nod");
+    $("aim-btn").textContent = "Pinch when lined up";
     const n = run.readings.length, where = place(run.target);
     $("aim-title").textContent = ["Line up", "Line up again", "One last time"][n];
     $("aim-text").textContent = run.target === "Shadow" ? "Face your shadow. Put the line along it, straight away from your feet."
@@ -141,8 +151,10 @@
     const a = head.average(500), look = head.look();
     if (!a || look.age > 1000) return fail("The motion readings stopped. Open the app again and retry.");
     if (run.target === "Phone") {
-      run.readings.push({ az: a.rawAz, off: Head.diff(a.rawAz, TURNS[run.readings.length][1]), altOff: null });
-      if (run.readings.length === 5) return finishPhone();
+      const i = run.readings.length, nod = NODS[i - TURNS.length];
+      run.readings.push({ kind: nod ? nod[0] : "level", az: nod ? 0 : TURNS[i][1], samples: head.samples(500) });
+      if (run.readings.length === TURNS.length + NODS.length) return lastHold();
+      if (run.readings.length > 4) return aim();
       if (run.readings.length < 4) return aim();
       $("move-title").textContent = "Walk about for a minute";
       $("move-text").textContent = "Look around normally, then come back to the same place.";
@@ -162,6 +174,7 @@
   function verdict(r) {
     // By phone and by eye each reading is only good to about 5°, so the limits are wider.
     if (r.turns) {
+      if (r.good === false) return ["Couldn’t work out the axes", "bad"];
       if (r.worst <= 10) return ["Good at home: a true compass", ""];
       if (r.spread <= 10) return ["Good at home after lining up", ""];
       if (r.spread <= 20) return ["Uneven at home. Try outdoors", "mid"];
@@ -172,10 +185,33 @@
     if (r.spread <= 8) return ["Drifts a little", "mid"];
     return ["Not steady enough", "bad"];
   }
-  function finishPhone() {
-    const off = run.readings.map((x) => x.off), rel = off.map((x) => Head.diff(x, off[0]));
-    const four = rel.slice(0, 4), mid = off[0] + four.reduce((a, b) => a + b, 0) / 4;
-    done({ off: Head.diff(mid, 0), worst: Math.max(...off.map(Math.abs)), altOff: null, turns: off.slice(0, 4), minute: rel[4], spread: Math.max(...rel) - Math.min(...rel) });
+  function lastHold() {
+    $("still-title").textContent = "Look straight ahead again";
+    show("still-view");
+    countdown($("still-count"), 2, () => {
+      const held = [];
+      run.hold = held;
+      countdown($("still-count"), 10, () => { run.hold = null; finishPhone(held); });
+    });
+  }
+  // Heading change over a hold, in the given frame: last fifth against first fifth.
+  function holdDrift(samples, frame) {
+    const n = Math.max(1, Math.floor(samples.length / 5)), az = (list) => Head.direction(Head.meanBasis(list, frame)).az;
+    return samples.length < 5 ? null : Head.diff(az(samples.slice(-n)), az(samples.slice(0, n)));
+  }
+  function finishPhone(held) {
+    const best = Head.fit(run.readings), good = best.error < 15, f = best.frame;
+    const off = run.readings.slice(0, 5).map((x) => Head.diff(Head.direction(Head.meanBasis(x.samples, f)).az, x.az));
+    const rel = off.map((x) => Head.diff(x, off[0]));
+    const mid = off[0] + rel.slice(0, 4).reduce((a, b) => a + b, 0) / 4;
+    if (good) Head.saveFrame(f);
+    const axis = (v) => (v.some((n) => n < 0) ? "−" : "+") + "xyz"[v.findIndex((n) => n)];
+    done({
+      off: Head.diff(mid, 0), worst: Math.max(...off.map(Math.abs)), altOff: null, turns: off.slice(0, 4), minute: rel[4], spread: Math.max(...rel) - Math.min(...rel),
+      level: Head.direction(Head.meanBasis(run.readings[0].samples, f)).alt, stillDrift: holdDrift(run.first, f), endDrift: holdDrift(held, f), good,
+      axes: `${f.s.map((n) => (n < 0 ? "−" : "+")).join("")} ${axis(f.r)}${axis(f.u)} ${Math.round(best.error)}°`,
+      raw: [0, 1, 5, 6].map((i) => run.readings[i].samples.at(-1).map(Math.round).join(" ")),
+    });
   }
   function done(part) {
     const r = {
@@ -206,8 +242,10 @@
       ...(r.turns ? [["Off from the iPhone, average", deg(r.off)], ["At N / E / S / W", r.turns.map((x) => Math.round(x)).join(" / ")]]
         : [[`Off from true (${r.target})`, deg(r.off)], ["After a full turn", deg(r.spin)]]),
       ["After a minute", deg(r.minute)],
-      ["Holding still 10 s", deg(r.stillDrift)],
+      r.turns ? ["Holding still, start / end", `${deg(r.stillDrift)} / ${deg(r.endDrift)}`] : ["Holding still 10 s", deg(r.stillDrift)],
       ["Level / height error", `${deg(r.level)} / ${r.altOff == null ? "–" : deg(r.altOff)}`],
+      ...(r.axes ? [["Axes", r.axes]] : []),
+      ...(r.raw ? [["Raw N, E", r.raw.slice(0, 2).join(", ")], ["Raw up, lean", r.raw.slice(2).join(", ")]] : []),
       ["Readings a second", Math.round(r.hz)],
       ["Phone location", r.accuracy == null ? "none" : `±${Math.round(r.accuracy)} m`],
     ];

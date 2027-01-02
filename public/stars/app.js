@@ -67,8 +67,8 @@
     render("sky");
     cancelAnimationFrame(frame);
     frame = requestAnimationFrame(loop);
-    // Without a true compass the map can't know where north is: line it up first.
-    setTimeout(() => { const l = head.look(); if (running && current === "sky" && l && !l.absolute && !l.lined && !skipped) open("line"); }, 700);
+    // Even as a compass, the glasses read about 11° off at Tal's home, most of a life-size view: line up first.
+    setTimeout(() => { const l = head.look(); if (running && current === "sky" && l && !l.lined && !skipped) open("line"); }, 700);
   }
   // The display going off pauses the app. Sensors restart when it is back.
   document.addEventListener("visibilitychange", async () => {
@@ -105,7 +105,7 @@
     }
     const out = StarSky.draw(c, sky, {
       basis: look.basis, wide, detail, goal, hit: seen.hit && seen.hit.name, con: seen.con && seen.con.id,
-      note: !look.absolute && !look.lined ? "Not lined up" : "",
+      note: look.lined ? "" : "Not lined up",
     });
     seen = out;
     // Found it: keep the mark for a moment, then let go.
