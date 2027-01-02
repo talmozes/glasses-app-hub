@@ -30,7 +30,7 @@
       <button class="focusable chip" id="more-btn">More</button>
       <button class="focusable chip" id="list-btn">List</button>
     </div>
-    <p class="note" id="street-note" aria-live="polite"></p>
+    <div class="row spread"><button class="focusable chip" id="range-btn"></button><p class="note" id="street-note" aria-live="polite"></p></div>
     <div class="bottom">
       <div class="sides"><span class="side" id="side-left"></span><span class="side" id="side-right"></span></div>
       <button class="focusable card" id="card" data-autofocus>
@@ -59,11 +59,19 @@
     <div class="cats" id="cats"></div>
   </main>
 
+  <!-- How far to look -->
+  <main class="screen" id="range-view" hidden>
+    <h1 class="title">How far to look</h1>
+    <div class="cats two" id="ranges"></div>
+    <p class="say quiet">Up close you get the nearest places. Further away, only the best-known ones.</p>
+  </main>
+
   <!-- 5. Everything around you, nearest first -->
   <main class="screen" id="list-view" hidden>
-    <div class="row spread"><h1 class="title" id="list-title">Around you</h1><span class="google" translate="no">Google Maps</span></div>
+    <div class="row spread"><h1 class="title" id="list-title">Around you</h1><button class="focusable chip" id="list-range"></button></div>
     <div class="list" id="list"></div>
     <p class="message" id="list-note" hidden></p>
+    <span class="google" translate="no">Google Maps</span>
   </main>
 
   <!-- 6. One place -->

@@ -223,7 +223,8 @@ Tal chose labels that follow the gaze, with the list as backup.
   (camera, Claude) finds the sign among Google's places by name and corrects the position or the heading (`geo.js` `lineUp`).
   The heading correction stays in this app: it can hold some of the phone's position error, so it must not go into head.js's shared line-up.
 - Google Places Nearby Search: max 20 places a call, so "all" is 3 calls (food, shops, the rest); asked again every 35 m walked,
-  only on the street or list screen. 5,000 calls a month free. Hours and rating cost more (1,000 free): only when a place is opened.
+  only on the street or list screen. Range picker (30/50/100/500 m, kept in localStorage `street.range`): from 100 m a second
+  layer asks for the best-known places (`by=popular`), because the 20 nearest end long before that. 5,000 calls a month free. Hours and rating cost more (1,000 free): only when a place is opened.
 - Google's terms: places stay in memory, never in KV; "Google Maps" is shown with them. Claude gets the photo only, never Google's data.
 - An unknown place type in `includedTypes` makes Google refuse the whole call: check Table A before adding one.
 

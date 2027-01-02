@@ -32,11 +32,15 @@ svg { fill: none; stroke: var(--kind); stroke-width: 1.8; stroke-linecap: round;
 .card.none .name { color: var(--quiet); font-size: 21px; }
 
 .cats { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.cats.two { grid-template-rows: repeat(2, minmax(0, 1fr)); }
+.two .cat { justify-content: center; font-size: 40px; }
 .cat { padding: 0 20px; display: flex; align-items: center; gap: 16px; font-size: 26px; font-weight: 700; }
 .cat svg { width: 42px; height: 42px; }
 .cat.on { border-color: var(--ink); }
 .cat.on:focus { border-color: var(--accent); }
 
+#list-view { gap: 12px; }
+#list-view .google { align-self: flex-end; }
 .list { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 12px; }
 .item { min-height: 110px; flex: none; padding: 8px 18px; display: flex; align-items: center; gap: 16px; }
 .item .arrow { width: 44px; height: 44px; stroke: var(--accent); stroke-width: 2.4; }
