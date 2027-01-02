@@ -1,0 +1,13 @@
+{
+  "name": "Street for glasses",
+  "short_name": "Street",
+  "start_url": "/street/",
+  "scope": "/street/",
+  "display": "standalone",
+  "background_color": "#000000",
+  "theme_color": "#000000",
+  "icons": [
+    { "src": "/icons/street-96.png", "sizes": "96x96", "type": "image/png" },
+    { "src": "/icons/street-192.png", "sizes": "192x192", "type": "image/png" }
+  ]
+}

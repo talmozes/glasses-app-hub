@@ -1,0 +1,100 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <title>Street</title>
+  <link rel="manifest" href="/street/manifest.json">
+  <link rel="icon" type="image/png" sizes="96x96" href="/icons/street-96.png">
+  <link rel="stylesheet" href="/kit/glasses.css">
+  <link rel="stylesheet" href="./street.css">
+  <script src="/kit/nav.js"></script>
+  <script src="/kit/head.js"></script>
+  <script src="./geo.js"></script>
+</head>
+<body>
+  <!-- 1. Start: location and head direction may only be asked for from a pinch -->
+  <main class="screen" id="start-view">
+    <h1 class="title">What's on this street?</h1>
+    <p class="say" id="start-text">Look at a shop and see what it is, in English. It uses your phone's location and which way your head points.</p>
+    <button class="focusable act end" id="start-btn" data-autofocus>Start</button>
+  </main>
+
+  <!-- 2. The street: the middle stays empty (see-through) so the shop is in view -->
+  <main class="screen" id="street-view" hidden>
+    <div class="chips" id="chips">
+      <button class="focusable chip" data-cat="all">All</button>
+      <button class="focusable chip" data-cat="food">Food</button>
+      <button class="focusable chip" data-cat="shops">Shops</button>
+      <button class="focusable chip" id="more-btn">More</button>
+      <button class="focusable chip" id="list-btn">List</button>
+    </div>
+    <p class="note" id="street-note" aria-live="polite"></p>
+    <div class="bottom">
+      <div class="sides"><span class="side" id="side-left"></span><span class="side" id="side-right"></span></div>
+      <button class="focusable card" id="card" data-autofocus>
+        <svg id="card-icon" viewBox="0 0 24 24" aria-hidden="true"><path></path></svg>
+        <span class="card-text"><span class="kind" id="card-kind"></span><span class="name" id="card-name"></span></span>
+        <span class="far" id="card-far"></span>
+      </button>
+      <span class="google" translate="no">Google Maps</span>
+    </div>
+  </main>
+
+  <!-- 3. Labels can't be trusted yet -->
+  <main class="screen" id="unsure-view" hidden>
+    <h1 class="big" id="un-title"></h1>
+    <p class="say" id="un-text"></p>
+    <div class="end stack">
+      <button class="focusable act" id="un-read" data-autofocus>Read a sign</button>
+      <button class="focusable act" id="un-list">Show the list instead</button>
+      <button class="focusable act" id="un-go">Carry on anyway</button>
+    </div>
+  </main>
+
+  <!-- 4. What to show -->
+  <main class="screen" id="cats-view" hidden>
+    <h1 class="title">What to show</h1>
+    <div class="cats" id="cats"></div>
+  </main>
+
+  <!-- 5. Everything around you, nearest first -->
+  <main class="screen" id="list-view" hidden>
+    <div class="row spread"><h1 class="title" id="list-title">Around you</h1><span class="google" translate="no">Google Maps</span></div>
+    <div class="list" id="list"></div>
+    <p class="message" id="list-note" hidden></p>
+  </main>
+
+  <!-- 6. One place -->
+  <main class="screen" id="place-view" hidden>
+    <div class="row spread top"><svg id="p-icon" viewBox="0 0 24 24" aria-hidden="true"><path></path></svg><span class="far" id="p-far"></span></div>
+    <h1 class="big" id="p-kind"></h1>
+    <p class="p-name" id="p-name"></p>
+    <p class="say" id="p-more" aria-live="polite"></p>
+    <div class="end stack">
+      <span class="google" translate="no">Google Maps</span>
+      <div class="row"><button class="focusable act" id="p-walk" data-autofocus>Walk there</button><button class="focusable act" id="p-read">Read the sign</button></div>
+    </div>
+  </main>
+
+  <!-- 7. The camera -->
+  <main class="screen" id="read-view" hidden>
+    <h1 class="title">Look at the sign</h1>
+    <div class="frame"><video id="cam" muted playsinline tabindex="-1"></video></div>
+    <p class="tip" id="cam-tip" aria-live="polite"></p>
+    <button class="focusable act" id="snap-btn" data-autofocus>Read it</button>
+  </main>
+
+  <!-- 8. What the sign says -->
+  <main class="screen" id="sign-view" hidden>
+    <p class="original" id="s-original"></p>
+    <h1 class="big" id="s-kind"></h1>
+    <p class="p-name" id="s-english"></p>
+    <p class="say quiet" id="s-note"></p>
+    <div class="row end"><button class="focusable act" id="s-back" data-autofocus>Back to street</button><button class="focusable act" id="s-again">Read another</button></div>
+  </main>
+
+  <script src="./app.js"></script>
+</body>
+</html>
