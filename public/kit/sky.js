@@ -4,6 +4,8 @@
 //   Sky.altaz(ra, dec, place, date)  -> {az, alt}   ra/dec of date; az from true north, clockwise
 //   Sky.precess(ra, dec, date)       -> [ra, dec]   J2000 catalogue position -> date
 //   Sky.bodies(place, date)          -> [{name, az, alt, ra, dec, ...}]  Sun, Moon, naked-eye planets
+//   Sky.guides(place, date)          -> [{key, name, note}]   known directions to line up on right now
+//   Sky.guide(key, place, date)      -> {az, alt}   where to look for one of them (alt null for your shadow)
 // place = {lat, lon}
 (function (root) {
   const R = Math.PI / 180;
@@ -97,5 +99,27 @@
   }
   const wind = (az) => ["north", "north-east", "east", "south-east", "south", "south-west", "west", "north-west"][Math.round(norm(az) / 45) % 8];
 
-  root.Sky = { altaz, precess, bodies, apart, wind, norm };
+  // Known directions for lining up a compass. Never the Sun itself: by day you face your own shadow.
+  const GUIDE_STARS = { Sirius: [101.287, -16.716], Vega: [279.235, 38.784], Arcturus: [213.915, 19.182], Capella: [79.172, 45.998] };
+  function guide(key, place, date) {
+    if (GUIDE_STARS[key]) return altaz(...precess(...GUIDE_STARS[key], date), place, date);
+    const all = bodies(place, date);
+    if (key === "Shadow") return { az: norm(all[0].az + 180), alt: null };
+    return all.find((b) => b.name === key) || null;
+  }
+  function guides(place, date) {
+    const list = [], all = bodies(place, date), sun = all[0], moon = all[1];
+    const up = (b) => `${Math.round(b.alt)}° up, ${wind(b.az)}`;
+    // Too high a Sun makes a stub of a shadow; too low and it is lost in other shadows.
+    if (sun.alt > 4 && sun.alt < 62) list.push({ key: "Shadow", name: "My shadow", note: "Sun behind you" });
+    const dark = sun.alt < -5;
+    if (moon.alt > 5 && moon.alt < 65 && moon.lit > 0.08 && (dark || (moon.lit > 0.25 && apart(moon, sun) > 40))) list.push({ key: "Moon", name: "The Moon", note: up(moon) });
+    if (dark) {
+      for (const b of all) if (["Venus", "Jupiter"].includes(b.name) && b.alt > 8 && b.alt < 65) list.push({ key: b.name, name: b.name, note: up(b) });
+      for (const name of Object.keys(GUIDE_STARS)) { const b = guide(name, place, date); if (b.alt > 15 && b.alt < 65) list.push({ key: name, name, note: up(b) }); }
+    }
+    return list.slice(0, 3);
+  }
+
+  root.Sky = { altaz, precess, bodies, apart, wind, norm, guides, guide };
 })(typeof window === "undefined" ? globalThis : window);

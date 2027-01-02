@@ -5,8 +5,9 @@
 (function () {
   const $ = (id) => document.getElementById(id);
   const STORE = "compass.last.v1";
-  const STARS = { Sirius: [101.287, -16.716], Vega: [279.235, 38.784], Arcturus: [213.915, 19.182], Capella: [79.172, 45.998] };
   const WALK_S = 60;
+  // Indoors: line up on the iPhone's Compass app at four headings, then north again after a walk.
+  const TURNS = [["north", 0], ["east", 90], ["south", 180], ["west", 270], ["north", 0]];
   let current = "start-view", run = null, timer = null, wake = null;
   const head = Head.create({ onLook });
 
@@ -36,7 +37,7 @@
     if (!run) return;
     run.events++;
     run.absolute = look.absolute;
-    if (run.still) run.still.push({ az: look.rawAz, alt: look.alt });
+    if (run.still) run.still.push({ az: look.rawAz, alt: look.rawAlt });
   }
 
   function countdown(el, seconds, done) {
@@ -96,31 +97,9 @@
   }
 
   // Everything that can serve as a known direction right now.
-  function targets() {
-    const list = [];
-    if (run.place) {
-      const now = new Date(), bodies = Sky.bodies(run.place, now), sun = bodies[0];
-      const up = (b) => `${Math.round(b.alt)}° up, ${Sky.wind(b.az)}`;
-      // Too high a Sun makes a stub of a shadow; too low and it is lost in other shadows.
-      if (sun.alt > 4 && sun.alt < 62) list.push({ key: "Shadow", name: "My shadow", note: "Sun behind you" });
-      const dark = sun.alt < -5, moon = bodies[1];
-      if (moon.alt > 5 && moon.alt < 65 && moon.lit > 0.08 && (dark || (moon.lit > 0.25 && Sky.apart(moon, sun) > 40))) list.push({ key: "Moon", name: "The Moon", note: up(moon) });
-      if (dark) {
-        for (const b of bodies.slice(3)) if (["Venus", "Jupiter"].includes(b.name) && b.alt > 8 && b.alt < 65) list.push({ key: b.name, name: b.name, note: up(b) });
-        for (const name of Object.keys(STARS)) { const b = place(name); if (b.alt > 15 && b.alt < 65) list.push({ key: name, name, note: up(b) }); }
-      }
-    }
-    return list.slice(0, 3).concat({ key: "Spot", name: "Any fixed spot", note: "Steadiness only" });
-  }
+  const targets = () => (run.place ? Sky.guides(run.place, new Date()) : []).concat({ key: "Phone", name: "iPhone compass", note: "Works indoors" }, { key: "Spot", name: "Any fixed spot", note: "Steadiness only" });
   // Where the target is at this moment: {az, alt}, or null for a fixed spot.
-  function place(key) {
-    const now = new Date();
-    if (key === "Spot" || !run.place) return null;
-    if (STARS[key]) return Sky.altaz(...Sky.precess(...STARS[key], now), run.place, now);
-    const bodies = Sky.bodies(run.place, now);
-    if (key === "Shadow") return { az: Sky.norm(bodies[0].az + 180), alt: null };
-    return bodies.find((b) => b.name === key);
-  }
+  const place = (key) => (key === "Spot" || key === "Phone" || !run.place ? null : Sky.guide(key, run.place, new Date()));
   function renderTargets() {
     const box = $("targets");
     box.textContent = "";
@@ -136,13 +115,21 @@
     if (!run.place) {
       const p = document.createElement("p");
       p.className = "warn";
-      p.textContent = "Waiting for the phone’s location. With it you can test against the Sun, Moon or stars.";
+      p.textContent = "Waiting for the phone’s location. It is needed for the Sun, Moon and stars only.";
       box.append(p);
     }
     if (current === "target-view") Glasses.focusFirst();
   }
 
+  function aimPhone() {
+    const [name, deg] = TURNS[run.readings.length];
+    $("aim-title").textContent = `Face ${name}${run.readings.length === 4 ? " again" : ""}: ${deg}° on the iPhone`;
+    $("aim-text").textContent = run.readings.length ? `Turn your whole body with the phone, until it reads ${deg}°. Look straight ahead.`
+      : "Hold the phone flat at arm’s length, top edge away from you. Turn until it reads 0°, then look straight ahead.";
+    show("aim-view");
+  }
   function aim() {
+    if (run.target === "Phone") return aimPhone();
     const n = run.readings.length, where = place(run.target);
     $("aim-title").textContent = ["Line up", "Line up again", "One last time"][n];
     $("aim-text").textContent = run.target === "Shadow" ? "Face your shadow. Put the line along it, straight away from your feet."
@@ -153,8 +140,17 @@
   function take() {
     const a = head.average(500), look = head.look();
     if (!a || look.age > 1000) return fail("The motion readings stopped. Open the app again and retry.");
+    if (run.target === "Phone") {
+      run.readings.push({ az: a.rawAz, off: Head.diff(a.rawAz, TURNS[run.readings.length][1]), altOff: null });
+      if (run.readings.length === 5) return finishPhone();
+      if (run.readings.length < 4) return aim();
+      $("move-title").textContent = "Walk about for a minute";
+      $("move-text").textContent = "Look around normally, then come back to the same place.";
+      show("move-view");
+      return countdown($("move-count"), WALK_S, aim);
+    }
     const t = place(run.target);
-    run.readings.push({ az: a.rawAz, off: t ? Head.diff(a.rawAz, t.az) : null, altOff: t && t.alt != null ? a.alt - t.alt : null });
+    run.readings.push({ az: a.rawAz, off: t ? Head.diff(a.rawAz, t.az) : null, altOff: t && t.alt != null ? a.rawAlt - t.alt : null });
     if (run.readings.length === 3) return finish();
     const spin = run.readings.length === 1;
     $("move-title").textContent = spin ? "Turn around once" : "Walk about for a minute";
@@ -164,25 +160,41 @@
   }
 
   function verdict(r) {
+    // By phone and by eye each reading is only good to about 5°, so the limits are wider.
+    if (r.turns) {
+      if (r.worst <= 10) return ["Good at home: a true compass", ""];
+      if (r.spread <= 10) return ["Good at home after lining up", ""];
+      if (r.spread <= 20) return ["Uneven at home. Try outdoors", "mid"];
+      return ["Not reliable here. Try outdoors", "bad"];
+    }
     if (r.off != null && r.worst <= 5) return ["Good: a true compass", ""];
     if (r.spread <= 3) return [r.off != null ? "Good after lining up once" : "Steady. North not checked", r.off != null ? "" : "mid"];
     if (r.spread <= 8) return ["Drifts a little", "mid"];
     return ["Not steady enough", "bad"];
+  }
+  function finishPhone() {
+    const off = run.readings.map((x) => x.off), rel = off.map((x) => Head.diff(x, off[0]));
+    const four = rel.slice(0, 4), mid = off[0] + four.reduce((a, b) => a + b, 0) / 4;
+    done({ off: Head.diff(mid, 0), worst: Math.max(...off.map(Math.abs)), altOff: null, turns: off.slice(0, 4), minute: rel[4], spread: Math.max(...rel) - Math.min(...rel) });
+  }
+  function done(part) {
+    const r = {
+      at: Date.now(), target: run.targetName, absolute: run.absolute, hz: run.hz, level: run.level, angles: run.angles,
+      stillDrift: run.stillDrift, accuracy: run.accuracy, paused: run.paused, ...part,
+    };
+    try { localStorage.setItem(STORE, JSON.stringify(r)); } catch {}
+    end();
+    showResult(r);
   }
   function finish() {
     const R = run.readings, known = R[0].off != null;
     // For a fixed spot, compare with the first reading; for a known direction, with the truth
     // (which also takes out how far the Sun or star moved meanwhile).
     const v = R.map((x) => (known ? Head.diff(x.off, R[0].off) : Head.diff(x.az, R[0].az)));
-    const r = {
-      at: Date.now(), target: run.targetName, absolute: run.absolute, hz: run.hz, level: run.level, angles: run.angles,
+    done({
       off: known ? R[0].off : null, worst: known ? Math.max(...R.map((x) => Math.abs(x.off))) : null, altOff: R[0].altOff,
-      spin: v[1], minute: Head.diff(v[2], v[1]), spread: Math.max(...v) - Math.min(...v), stillDrift: run.stillDrift,
-      accuracy: run.accuracy, paused: run.paused,
-    };
-    try { localStorage.setItem(STORE, JSON.stringify(r)); } catch {}
-    end();
-    showResult(r);
+      spin: v[1], minute: Head.diff(v[2], v[1]), spread: Math.max(...v) - Math.min(...v),
+    });
   }
   function showResult(r) {
     const deg = (x) => (x == null ? "not checked" : `${x > 0 ? "+" : x < 0 ? "−" : ""}${Math.abs(x).toFixed(1)}°`);
@@ -191,8 +203,8 @@
     $("verdict").className = "title verdict " + cls;
     const rows = [
       ["Glasses call it a compass", r.absolute ? "yes" : "no"],
-      [`Off from true (${r.target})`, deg(r.off)],
-      ["After a full turn", deg(r.spin)],
+      ...(r.turns ? [["Off from the iPhone, average", deg(r.off)], ["At N / E / S / W", r.turns.map((x) => Math.round(x)).join(" / ")]]
+        : [[`Off from true (${r.target})`, deg(r.off)], ["After a full turn", deg(r.spin)]]),
       ["After a minute", deg(r.minute)],
       ["Holding still 10 s", deg(r.stillDrift)],
       ["Level / height error", `${deg(r.level)} / ${r.altOff == null ? "–" : deg(r.altOff)}`],

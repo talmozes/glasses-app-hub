@@ -1,0 +1,65 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=600, height=600, initial-scale=1">
+  <meta name="mrbd-web-app-capable" content="yes">
+  <title>Star map</title>
+  <link rel="manifest" href="/stars/manifest.json">
+  <link rel="icon" type="image/png" sizes="96x96" href="/icons/stars-96.png">
+  <link rel="stylesheet" href="/kit/glasses.css">
+  <link rel="stylesheet" href="./stars.css">
+  <script src="/kit/nav.js"></script>
+</head>
+<body>
+  <main class="screen" id="start-view">
+    <h1 class="title">Star map</h1>
+    <p class="big">Look up, day or night. Names and constellations appear where they really are.</p>
+    <p class="help">Swipe up: whole constellations<br>Swipe down: life-size<br>Swipe sideways: find something<br>Pinch: about the star in the ring</p>
+    <p class="warn" id="start-note" role="status"></p>
+    <button class="focusable act" id="start-btn" data-autofocus>Start</button>
+  </main>
+
+  <!-- The sky. The whole screen is the one control: pinch and swipes land here. -->
+  <main id="sky-view" hidden>
+    <div class="focusable" id="sky" role="button" tabindex="0" aria-label="The sky"><canvas id="canvas" aria-hidden="true"></canvas></div>
+  </main>
+
+  <main class="screen" id="find-view" hidden>
+    <h1 class="title">Find in the sky</h1>
+    <div class="list" id="find-list"></div>
+  </main>
+
+  <main class="screen" id="birthday-view" hidden>
+    <h1 class="title">Birthday</h1>
+    <div class="steps">
+      <button class="focusable step" id="b-day"></button>
+      <button class="focusable step" id="b-month"></button>
+      <button class="focusable step" id="b-year"></button>
+    </div>
+    <p class="quiet tip">Swipe up or down to change, pinch for the next</p>
+    <button class="focusable pick" id="b-sign"></button>
+    <button class="focusable pick" id="b-star"></button>
+  </main>
+
+  <main class="screen" id="line-view" hidden>
+    <h1 class="title">Line up the map</h1>
+    <p class="big" id="line-text"></p>
+    <div class="list" id="line-list"></div>
+  </main>
+
+  <main class="screen aim" id="aim-view" hidden>
+    <h1 class="title" id="aim-title"></h1>
+    <p class="big" id="aim-text"></p>
+    <div class="ring" aria-hidden="true"></div>
+    <button class="focusable act" id="aim-btn">Pinch when lined up</button>
+  </main>
+
+  <script src="/kit/sky.js"></script>
+  <script src="/kit/head.js"></script>
+  <script src="./sky-data.js"></script>
+  <script src="./facts.js"></script>
+  <script src="./draw.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

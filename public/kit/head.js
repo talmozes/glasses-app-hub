@@ -4,10 +4,11 @@
 //   const head = Head.create({ onLook(look) {} });
 //   await head.start()     from a pinch only (asks permission). Returns "ok" | "denied" | "unsupported"
 //   head.stop()            always call it when the view closes
-//   head.look()            latest {az, alt, roll, absolute, basis, age} or null. az: degrees clockwise
-//                          from north once lined up; alt: degrees above level
-//   head.average(ms)       mean direction over the last ms (up to 2 s), for a pinch
-//   head.lineUp(az)        "I am looking at azimuth az now": corrects every later az
+//   head.look()            latest {az, alt, roll, absolute, lined, basis, age, rawAz, rawAlt} or null.
+//                          az: degrees clockwise from north once lined up; alt: degrees above level;
+//                          basis: the display's right, up, fwd as [east, north, up], smoothed for drawing
+//   head.average(ms)       mean {az, alt, rawAz, rawAlt} over the last ms (up to 2 s), for a pinch
+//   head.lineUp(az, alt)   "I am looking at this now": corrects every later az, and the height if alt is given
 //   head.clearLineUp()
 //
 // Meta doesn't promise a true compass: `absolute` says whether the browser calls it one. Without it
@@ -38,13 +39,31 @@
   }
   const turn = ([e, n, u], az) => { const c = Math.cos(az * R), s = Math.sin(az * R); return [e * c + n * s, n * c - e * s, u]; };
 
+  // Lean the view up or down by a fixed angle (the display isn't exactly in line with the sensor).
+  function tip(b, t) {
+    const c = Math.cos(t * R), s = Math.sin(t * R);
+    return { right: b.right, fwd: b.fwd.map((v, i) => v * c + b.up[i] * s), up: b.up.map((v, i) => v * c - b.fwd[i] * s) };
+  }
+  const dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+  const unit = (a) => { const n = Math.hypot(...a) || 1; return a.map((v) => v / n); };
+  // Steady when the head is still, quick when it turns.
+  function smooth(from, to) {
+    const moved = Math.acos(Math.max(-1, Math.min(1, dot(from.fwd, to.fwd)))) / R + Math.acos(Math.max(-1, Math.min(1, dot(from.up, to.up)))) / R;
+    const k = Math.min(1, 0.18 + moved * 0.4), mix = (a, b) => a.map((v, i) => v + (b[i] - v) * k);
+    const fwd = unit(mix(from.fwd, to.fwd)), u = mix(from.up, to.up), d = dot(u, fwd), up = unit(u.map((v, i) => v - d * fwd[i]));
+    return { fwd, up, right: [fwd[1] * up[2] - fwd[2] * up[1], fwd[2] * up[0] - fwd[0] * up[2], fwd[0] * up[1] - fwd[1] * up[0]] };
+  }
+
   function create({ onLook, target = root } = {}) {
-    let on = false, sawAbsolute = false, last = null, recent = [], offset = 0, lined = false;
+    let on = false, sawAbsolute = false, last = null, recent = [], offset = 0, tilt = 0, lined = false, soft = null;
 
     function restore() {
-      offset = 0; lined = false;
-      if (!sawAbsolute) return;
-      try { const s = JSON.parse(localStorage.getItem(KEY)); if (s && Number.isFinite(s.offset)) { offset = s.offset; lined = true; } } catch {}
+      offset = 0; tilt = 0; lined = false; soft = null;
+      try {
+        const s = JSON.parse(localStorage.getItem(KEY));
+        if (s && Number.isFinite(s.tilt)) tilt = s.tilt;                      // how the glasses sit: always the same
+        if (sawAbsolute && s && Number.isFinite(s.offset)) { offset = s.offset; lined = true; }
+      } catch {}
     }
     function onEvent(e) {
       if (![e.alpha, e.beta, e.gamma].every((v) => typeof v === "number" && Number.isFinite(v))) return;
@@ -53,26 +72,26 @@
       if (absolute && !sawAbsolute) { sawAbsolute = true; recent = []; restore(); }
       const b = basis(e.alpha, e.beta, e.gamma), raw = direction(b), at = performance.now();
       last = { raw, b, absolute, at, angles: [e.alpha, e.beta, e.gamma] };
-      recent.push({ at, fwd: b.fwd });
+      soft = soft ? smooth(soft, b) : b;
+      recent.push({ at, fwd: b.fwd, up: b.up });
       while (recent.length > 1 && at - recent[0].at > 2000) recent.shift();
       if (onLook) onLook(look());
     }
     function look() {
       if (!last) return null;
-      const { raw, b } = last;
+      const b = tip(soft, tilt), d = direction(b);
       return {
-        az: norm(raw.az + offset), rawAz: raw.az, alt: raw.alt, roll: raw.roll, absolute: last.absolute, lined,
-        angles: last.angles, age: performance.now() - last.at,
+        az: norm(d.az + offset), alt: d.alt, roll: d.roll, rawAz: last.raw.az, rawAlt: last.raw.alt,
+        absolute: last.absolute, lined, angles: last.angles, age: performance.now() - last.at,
         basis: { right: turn(b.right, offset), up: turn(b.up, offset), fwd: turn(b.fwd, offset) },
       };
     }
     function average(ms = 500) {
       const now = performance.now(), got = recent.filter((r) => now - r.at <= ms);
       if (!got.length) return null;
-      const s = [0, 0, 0];
-      for (const r of got) for (let i = 0; i < 3; i++) s[i] += r.fwd[i];
-      const rawAz = norm(Math.atan2(s[0], s[1]) / R);
-      return { rawAz, az: norm(rawAz + offset), alt: Math.atan2(s[2], Math.hypot(s[0], s[1])) / R, samples: got.length };
+      const sum = (k) => [0, 1, 2].map((i) => got.reduce((t, r) => t + r[k][i], 0) / got.length);
+      const b = { right: [1, 0, 0], fwd: sum("fwd"), up: sum("up") }, raw = direction(b), fixed = direction(tip(b, tilt));
+      return { rawAz: raw.az, rawAlt: raw.alt, tipAz: fixed.az, az: norm(fixed.az + offset), alt: fixed.alt, samples: got.length };
     }
     async function start() {
       if (on) return "ok";
@@ -92,14 +111,17 @@
       target.removeEventListener("deviceorientationabsolute", onEvent);
       target.removeEventListener("deviceorientation", onEvent);
     }
-    function lineUp(az) {
-      const a = average();
-      if (!a) return false;
-      offset = diff(az, a.rawAz); lined = true;
-      if (sawAbsolute) try { localStorage.setItem(KEY, JSON.stringify({ offset, at: Date.now() })); } catch {}
+    function lineUp(az, alt = null) {
+      if (!average()) return false;
+      if (alt != null) {
+        const t = alt - average().rawAlt;
+        if (Math.abs(t) < 12) tilt = t;                 // more than that is a wrong target, not a tilt
+      }
+      offset = diff(az, average().tipAz); lined = true;
+      try { localStorage.setItem(KEY, JSON.stringify({ tilt, offset: sawAbsolute ? offset : null, at: Date.now() })); } catch {}
       return true;
     }
-    function clearLineUp() { offset = 0; lined = false; try { localStorage.removeItem(KEY); } catch {} }
+    function clearLineUp() { offset = 0; tilt = 0; lined = false; try { localStorage.removeItem(KEY); } catch {} }
     return { start, stop, look, average, lineUp, clearLineUp };
   }
 

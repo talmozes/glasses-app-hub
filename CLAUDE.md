@@ -204,6 +204,16 @@ shared by every app that puts things in their real direction; don't write a seco
   bright star), change after a full turn and after a minute, location accuracy.
 - Never ask anyone to look at the Sun: to line up by day, face your own shadow (Sun's azimuth + 180°).
 
+## Star map
+`/stars/`: names and constellations where they really are. Everything runs on the glasses (no API, no Worker route).
+- Life-size (14°, sits on the real stars) opens first (Tal's choice); swipe up = wide (62°), down = back, sideways = Find,
+  pinch = facts about the star in the ring. By day: names only, no lines. Within 16° of the Sun: warning, no star names; Find never
+  leads to anything within 20° of the Sun.
+- `sky-data.js` is built by `scripts/build-sky-data.py` (d3-celestial BSD-3; distances from HYG, CC BY-SA 4.0: keep the credit).
+- Birthday: sign, and the star whose light is as old as you (distance in light years = age), else the year the light arrives.
+- Not a true compass and not lined up: opens the line-up screen first. The line-up also fixes the height (display vs sensor).
+- `/compass/` has an indoor option: face 0/90/180/270° by the iPhone's Compass app.
+
 ## Hub menu
 `/` lists the apps one per line, scrolling up/down. Order and hidden apps are set on the laptop page
 `/hub-setup/` (Access: paths `hub-setup`, `api/hub-setup`), stored in KV `PLACES` key `hub:layout`
