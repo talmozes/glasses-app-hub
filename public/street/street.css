@@ -1,0 +1,50 @@
+:root { --kind: #ffc85c; }
+.end { margin-top: auto; }
+.stack { display: flex; flex-direction: column; gap: 14px; }
+.act { min-height: 88px; flex: 1 1 0; display: flex; align-items: center; justify-content: center; font-size: 26px; font-weight: 700; text-align: center; }
+.stack > .act, .screen > .act { flex: none; }
+.say { margin: 0; font-size: 26px; line-height: 1.4; }
+.say.quiet { font-size: 22px; }
+.big { margin: 0; font-size: 46px; line-height: 1.1; font-weight: 800; color: var(--kind); overflow-wrap: anywhere; }
+.p-name { margin: 0; font-size: 32px; line-height: 1.2; font-weight: 600; overflow-wrap: anywhere; }
+.top svg { width: 84px; height: 84px; }
+svg { fill: none; stroke: var(--kind); stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; flex: none; }
+.far { font-size: 26px; font-weight: 600; white-space: nowrap; }
+/* Google's rules for its name next to its data: 12-16 px, regular weight, one line. */
+.google { font-family: Roboto, Inter, sans-serif; font-size: 16px; font-weight: 400; color: #fff; white-space: nowrap; }
+
+.chips { display: flex; gap: 8px; }
+.chip { min-height: 56px; padding: 0 16px; border-radius: 28px; display: flex; align-items: center; font-size: 21px; font-weight: 600; white-space: nowrap; background: #000; }
+.chip.on { background: var(--ink); color: #000; border-color: var(--ink); }
+.chip.on:focus { border-color: var(--accent); background: var(--ink); }
+.note { margin: 0; font-size: 20px; color: var(--quiet); text-align: center; min-height: 28px; }
+.bottom { margin-top: auto; display: flex; flex-direction: column; gap: 12px; }
+.bottom .google { align-self: flex-end; }
+.sides { display: flex; justify-content: space-between; gap: 16px; min-height: 30px; }
+.side { max-width: 48%; font-size: 21px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.card { width: 100%; min-height: 118px; padding: 12px 20px; display: flex; align-items: center; gap: 18px; }
+.card svg { width: 58px; height: 58px; }
+.card-text { flex: 1 1 0; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.kind { font-size: 36px; line-height: 1.1; font-weight: 800; color: var(--kind); overflow-wrap: anywhere; }
+.kind.long { font-size: 28px; }
+.name { font-size: 25px; line-height: 1.2; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.card.none .kind { color: var(--ink); font-size: 28px; }
+.card.none .name { color: var(--quiet); font-size: 21px; }
+
+.cats { flex: 1 1 0; min-height: 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(4, minmax(0, 1fr)); gap: 14px; }
+.cat { padding: 0 20px; display: flex; align-items: center; gap: 16px; font-size: 26px; font-weight: 700; }
+.cat svg { width: 42px; height: 42px; }
+.cat.on { border-color: var(--ink); }
+.cat.on:focus { border-color: var(--accent); }
+
+.list { flex: 1 1 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; gap: 12px; }
+.item { min-height: 110px; flex: none; padding: 8px 18px; display: flex; align-items: center; gap: 16px; }
+.item .arrow { width: 44px; height: 44px; stroke: var(--accent); stroke-width: 2.4; }
+.item .kind { font-size: 28px; }
+.item .name { font-size: 22px; -webkit-line-clamp: 1; }
+
+.frame { flex: 1 1 0; min-height: 0; aspect-ratio: 1; align-self: center; border: 3px dashed var(--accent); border-radius: 22px; overflow: hidden; }
+.frame video { width: 100%; height: 100%; object-fit: cover; opacity: 0.75; pointer-events: none; }
+.tip { margin: 0; min-height: 58px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 21px; line-height: 1.35; color: var(--quiet); }
+.tip.warn { color: var(--kind); }
+.original { margin: 0; font-size: 30px; line-height: 1.25; overflow-wrap: anywhere; }

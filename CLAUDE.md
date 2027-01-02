@@ -204,6 +204,17 @@ shared by every app that puts things in their real direction; don't write a seco
   bright star), change after a full turn and after a minute, location accuracy.
 - Never ask anyone to look at the Sun: to line up by day, face your own shadow (Sun's azimuth + 180°).
 
+## Street places
+`/street/` (`src/street.js`, `public/street/`): look at a shop and see what it is in English ("Italian food", "Shoe shop").
+Tal chose labels that follow the gaze, with the list as backup.
+- Needs `kit/head.js` for direction; position is the phone's. Either can put a label a door or more off, so "Read the sign"
+  (camera, Claude) finds the sign among Google's places by name and corrects the position or the heading (`geo.js` `lineUp`).
+  The heading correction stays in this app: it can hold some of the phone's position error, so it must not go into head.js's shared line-up.
+- Google Places Nearby Search: max 20 places a call, so "all" is 3 calls (food, shops, the rest); asked again every 35 m walked,
+  only on the street or list screen. 5,000 calls a month free. Hours and rating cost more (1,000 free): only when a place is opened.
+- Google's terms: places stay in memory, never in KV; "Google Maps" is shown with them. Claude gets the photo only, never Google's data.
+- An unknown place type in `includedTypes` makes Google refuse the whole call: check Table A before adding one.
+
 ## Hub menu
 `/` lists the apps one per line, scrolling up/down. Order and hidden apps are set on the laptop page
 `/hub-setup/` (Access: paths `hub-setup`, `api/hub-setup`), stored in KV `PLACES` key `hub:layout`
