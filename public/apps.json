@@ -2,12 +2,12 @@
   {"name": "YouTube", "path": "/youtube/", "icon": "▶", "kind": "API adapter"},
   {"name": "WhatsApp", "path": "/whatsapp/", "icon": "✉", "kind": "Messages"},
   {"name": "Maps", "path": "/maps/", "icon": "➤", "kind": "Navigation"},
+  {"name": "Star map", "path": "/stars/", "icon": "✦", "kind": "Stars and constellations"},
   {"name": "Mail", "path": "/mail/", "icon": "@", "kind": "All inboxes"},
   {"name": "Parcool", "path": "/parcool/", "icon": "P", "kind": "Parking"},
   {"name": "Bon App", "path": "/bonapp/", "icon": "♨", "kind": "Shopping and recipes"},
   {"name": "Travel", "path": "/travel/", "icon": "✈", "kind": "Flights"},
   {"name": "Food log", "path": "/food/", "icon": "◍", "kind": "Calories and nutrients"},
   {"name": "Plants", "path": "/plants/", "icon": "❦", "kind": "Name and a fun fact"},
-  {"name": "Star map", "path": "/stars/", "icon": "✦", "kind": "Stars and constellations"},
   {"name": "Compass test", "path": "/compass/", "icon": "✛", "kind": "Which way you look"}
 ]
